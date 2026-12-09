@@ -37,5 +37,14 @@ export const importGroupExcel = (file: File): Promise<AxiosResponse<R<void>>> =>
   })
 }
 
+/** 仅校验导入文件是否合法，不写库；校验通过返回 code 200，否则业务码 400 + 错误串 */
+export const preValidateGroupExcel = (file: File): Promise<AxiosResponse<R<string>>> => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return request.post(`${PREFIX}/pre-validate`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
 export const recalcAllGroups = (): Promise<AxiosResponse<R<number>>> =>
   request.post(`${PREFIX}/recalc-all`)

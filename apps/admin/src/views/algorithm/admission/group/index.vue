@@ -11,6 +11,7 @@ import {
   batchDeleteGroup,
   batchHardDeleteGroup,
   importGroupExcel,
+  preValidateGroupExcel,
   recalcAllGroups,
 } from '@/api/algorithm/admission/group'
 import { getUniversityPage } from '@/api/university/info'
@@ -363,6 +364,29 @@ const handleBatchHardDelete = async () => {
   }
 }
 
+const handlePreValidate = async () => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.xlsx,.xls'
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const res = await preValidateGroupExcel(file)
+      // 后端校验通过返回 code 200；失败由 request 拦截器抛 Error(msg)，进入 catch
+      if (res.data.code === 200) {
+        ElMessage.success(res.data.data || '校验通过，文件格式与数据均无误')
+      } else {
+        ElMessageBox.alert(res.data.msg || '校验未通过', '校验结果', { type: 'warning', customClass: 'validate-result-box' })
+      }
+    } catch (e: any) {
+      const msg = e?.message || '校验失败'
+      ElMessageBox.alert(msg.split('; ').join('\n'), '校验未通过', { type: 'error', customClass: 'validate-result-box' })
+    }
+  }
+  input.click()
+}
+
 const handleImport = async () => {
   const input = document.createElement('input')
   input.type = 'file'
@@ -504,6 +528,10 @@ onMounted(() => {
       <button class="custom-btn add-btn" @click="openDialog('add')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>新增专业组</span>
+      </button>
+      <button class="custom-btn outline-btn" @click="handlePreValidate">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>校验Excel</span>
       </button>
       <button class="custom-btn outline-btn" @click="handleImport">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1102,5 +1130,13 @@ onMounted(() => {
 }
 .dialog-confirm-btn:hover {
   box-shadow: 0 4px 12px rgba(249,115,22,0.45);
+}
+
+/* 校验结果弹窗：多行错误串换行展示 */
+:deep(.validate-result-box .el-message-box__message) {
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 50vh;
+  overflow-y: auto;
 }
 </style>
