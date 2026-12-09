@@ -376,8 +376,6 @@ const handlePreValidate = async () => {
       // 后端校验通过返回 code 200；失败由 request 拦截器抛 Error(msg)，进入 catch
       if (res.data.code === 200) {
         ElMessage.success(res.data.data || '校验通过，文件格式与数据均无误')
-      } else {
-        ElMessageBox.alert(res.data.msg || '校验未通过', '校验结果', { type: 'warning', customClass: 'validate-result-box' })
       }
     } catch (e: any) {
       const msg = e?.message || '校验失败'
@@ -1131,9 +1129,11 @@ onMounted(() => {
 .dialog-confirm-btn:hover {
   box-shadow: 0 4px 12px rgba(249,115,22,0.45);
 }
+</style>
 
-/* 校验结果弹窗：多行错误串换行展示 */
-:deep(.validate-result-box .el-message-box__message) {
+<!-- ElMessageBox 运行时挂载到 body，不带组件 data-v，故用非 scoped 的全局样式 -->
+<style>
+.validate-result-box .el-message-box__message {
   white-space: pre-wrap;
   word-break: break-all;
   max-height: 50vh;
