@@ -288,14 +288,14 @@ async function onMockFill() {
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-  background: var(--sem-blue-bg);
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.12);
+  background: var(--brand-orange-bg);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.14);
 }
 
 .gk-quick-badge svg {
   width: 24px;
   height: 24px;
-  color: var(--sem-blue);
+  color: var(--brand-orange);
 }
 
 .gk-quick-title {
@@ -355,7 +355,7 @@ async function onMockFill() {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  color: var(--sem-blue);
+  color: var(--brand-orange);
 }
 
 .gk-tip-ico {
@@ -367,7 +367,7 @@ async function onMockFill() {
 }
 
 .gk-tip-ico:hover {
-  color: var(--sem-blue);
+  color: var(--brand-orange);
 }
 
 .gk-ph {
@@ -413,9 +413,9 @@ async function onMockFill() {
 }
 
 .gk-subject-btn:hover {
-  border-color: var(--sem-blue-soft);
-  background: var(--sem-blue-bg);
-  color: var(--sem-blue);
+  border-color: var(--brand-orange-soft);
+  background: var(--brand-orange-bg);
+  color: var(--brand-orange-text);
   transform: translateY(-1px);
 }
 
@@ -425,10 +425,10 @@ async function onMockFill() {
 
 .gk-subject-btn.is-selected,
 .gk-subject-btn.is-selected:hover {
-  background: var(--sem-blue-bg);
-  border-color: var(--sem-blue);
-  color: var(--sem-blue);
-  box-shadow: 0 0 0 1px var(--sem-blue) inset;
+  background: var(--brand-orange-bg);
+  border-color: var(--brand-orange);
+  color: var(--brand-orange-text);
+  box-shadow: 0 0 0 1px var(--brand-orange) inset;
 }
 
 .gk-hint {
@@ -449,7 +449,7 @@ async function onMockFill() {
 }
 
 .gk-batch-line .gk-batch-score {
-  color: var(--sem-blue);
+  color: var(--brand-orange-text);
   font-weight: 700;
 }
 
@@ -489,9 +489,9 @@ async function onMockFill() {
 }
 
 .gk-plan:hover {
-  background: var(--sem-blue-bg);
-  border-color: var(--sem-blue-soft);
-  color: var(--sem-blue);
+  background: var(--brand-orange-bg);
+  border-color: var(--brand-orange-soft);
+  color: var(--brand-orange-text);
   transform: translateY(-1px);
 }
 
@@ -544,8 +544,8 @@ async function onMockFill() {
 .gk-quick-card .gk-batch-select .el-select__wrapper.is-focused,
 .gk-quick-card .gk-number .el-input__wrapper.is-focus,
 .gk-quick-card .gk-number .el-input__wrapper:hover {
-  background: var(--sem-blue-bg);
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.45) inset, 0 2px 6px rgba(59, 130, 246, 0.1);
+  background: var(--brand-orange-bg);
+  box-shadow: 0 0 0 1.5px rgba(249, 115, 22, 0.45) inset, 0 2px 6px rgba(249, 115, 22, 0.1);
 }
 
 .gk-quick-card .gk-select .el-select__placeholder,

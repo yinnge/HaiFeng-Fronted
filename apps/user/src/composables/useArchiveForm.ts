@@ -15,6 +15,7 @@ import {
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
 import { saveArchiveSmart } from '@/utils/gaokaoArchive'
+import { FIXED_PROVINCE } from '@/composables/useProvinceLock'
 
 const ALL_SUBJECT_FIELDS = [
   { name: '物理', field: 'scorePhysics' },
@@ -45,7 +46,7 @@ function buildLocalYears(): number[] {
 function defaultForm(): GaokaoArchiveForm {
   return {
     gaokaoYear: new Date().getFullYear(),
-    gaokaoProvince: '',
+    gaokaoProvince: FIXED_PROVINCE,
     score: 0,
     rank: 0,
     subjectType: '',
@@ -339,7 +340,7 @@ export function useArchiveForm() {
     if (archive && archive.gaokaoProvince) {
       Object.assign(form, {
         gaokaoYear: archive.gaokaoYear || new Date().getFullYear(),
-        gaokaoProvince: archive.gaokaoProvince,
+        gaokaoProvince: FIXED_PROVINCE,
         score: archive.score || 0,
         rank: archive.rank || 0,
         subjectType: archive.subjectType || '',
@@ -360,7 +361,7 @@ export function useArchiveForm() {
         gaokaoYear: yearOptions.value.length
           ? yearOptions.value[yearOptions.value.length - 1]
           : new Date().getFullYear(),
-        gaokaoProvince: '北京',
+        gaokaoProvince: FIXED_PROVINCE,
         score: 0,
         rank: 0,
         subjectType: '',

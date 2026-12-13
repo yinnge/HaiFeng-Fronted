@@ -16,7 +16,7 @@ import { isLoggedIn } from '@haifeng/shared/utils/auth'
 import ProvincePicker from './ProvincePicker.vue'
 import ArchiveDialog from './ArchiveDialog.vue'
 import { useAutoHideHeader } from '@/composables/useAutoHideHeader'
-import { useProvinceLock } from '@/composables/useProvinceLock'
+import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
 
 // ===== 中部页面目录 =====
 interface BarNavItem {
@@ -153,8 +153,8 @@ const archiveSubjects = computed(() => {
   ].filter((s): s is string => !!s)
 })
 
-/** 当前省份（未建档默认北京） */
-const archiveProvince = computed(() => displayForm.value?.gaokaoProvince || '北京')
+/** 当前省份（全端固定山西，兜底亦为山西） */
+const archiveProvince = computed(() => displayForm.value?.gaokaoProvince || FIXED_PROVINCE)
 
 /**
  * 省份切换：只改省份这一个字段并持久化。
@@ -201,12 +201,14 @@ async function loadArchive() {
   try {
     const { archive } = await loadArchiveSmart()
     displayForm.value = archive || {
-      gaokaoProvince: '北京',
+      gaokaoProvince: FIXED_PROVINCE,
       gaokaoYear: new Date().getFullYear(),
     } as GaokaoArchiveVO
+    // 省份全端固定：即使后端/本地档案带历史省份，展示也强制山西
+    displayForm.value.gaokaoProvince = FIXED_PROVINCE
     emit('archive-change', displayForm.value)
   } catch {
-    displayForm.value = { gaokaoProvince: '北京', gaokaoYear: new Date().getFullYear() } as GaokaoArchiveVO
+    displayForm.value = { gaokaoProvince: FIXED_PROVINCE, gaokaoYear: new Date().getFullYear() } as GaokaoArchiveVO
     emit('archive-change', displayForm.value)
   }
 }
@@ -500,7 +502,7 @@ function onWinScroll(e?: Event) {
   margin-left: auto;
 }
 
-/* 吸附条省份按钮：白底中性描边，蓝色交互（仅作用于吸附条，不污染搜索框） */
+/* 吸附条省份按钮：白底中性描边，橙色交互（仅作用于吸附条，不污染搜索框） */
 .archive-bar-info :deep(.pp-trigger-bar) {
   min-width: 88px;
   height: 38px;
@@ -513,10 +515,11 @@ function onWinScroll(e?: Event) {
   color: #334155;
 }
 
-.archive-bar-info :deep(.pp-trigger-bar:hover) {
-  background: var(--sem-blue-bg);
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.45) inset;
-  color: var(--sem-blue);
+/* 仅非禁用态生效：省份固定后置灰按钮 hover 不出现橙色反馈，保持灰色 */
+.archive-bar-info :deep(.pp-trigger-bar:not(.is-disabled):hover) {
+  background: var(--brand-orange-bg);
+  box-shadow: 0 0 0 1.5px rgba(249, 115, 22, 0.45) inset;
+  color: var(--brand-orange-text);
 }
 
 .archive-chip {

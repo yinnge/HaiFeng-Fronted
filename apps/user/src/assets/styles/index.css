@@ -14,6 +14,11 @@
   --brand-orange: #f97316;
   --brand-orange-light: #fb923c;
   --brand-orange-dark: #ea580c;
+  /* 橙色柔光底座 / 细描边（高考卡片选中态、图标底座复用） */
+  --brand-orange-bg: #fff7ed;
+  --brand-orange-soft: #ffedd5;
+  /* 橙色文字：白底 2.80:1 不达 AA，小字一律用深橙 #c2410c（5.18:1） */
+  --brand-orange-text: #c2410c;
 
   /* 青春蓝：规划 / 成长 / 信息类 */
   --sem-blue: #3b82f6;
