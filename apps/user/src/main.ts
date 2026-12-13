@@ -13,10 +13,11 @@ import { setSessionExpiredHandler } from '@haifeng/shared'
 import { useUserStore } from '@/store/modules/user'
 import './assets/styles/index.css'
 
-// 字体 A/B 对比：?font=system 临时切回改版前的系统字体栈。
-// 不写 localStorage，去掉参数即恢复新字体；不做任何淡入动画（避免引入合成层毛边）。
-if (new URLSearchParams(window.location.search).get('font') === 'system') {
-  document.documentElement.classList.add('font-system')
+// 字体 A/B 对比：默认走系统字体栈（用户 2026-12-13 选定）；?font=misans 临时切回自托管 MiSans。
+// 老的 ?font=system 链接保持可用——默认栈本身就是系统栈，无需额外 class。
+// 不写 localStorage，去掉参数即恢复默认；不做任何淡入动画（避免引入合成层毛边）。
+if (new URLSearchParams(window.location.search).get('font') === 'misans') {
+  document.documentElement.classList.add('font-misans')
 }
 
 const app = createApp(App)

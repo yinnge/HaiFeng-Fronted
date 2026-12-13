@@ -63,18 +63,19 @@
      实测 EP 2.13.7 dist/index.css 中 --el-font-family 只定义、组件多用 font-family:inherit，
      所以同页字形不一致的真因是 TopToolBar / SiteFooter 的局部硬编码（已改为引用本变量）；
      这里仍覆盖 --el-font-family，防御按需引入 / 版本升级时 EP 吃回自己的 Helvetica+雅黑栈。 */
-  --hf-font-sans: 'Inter Variable', 'MiSans', -apple-system, BlinkMacSystemFont,
-                  'Segoe UI', system-ui, 'PingFang SC', 'HarmonyOS Sans SC',
-                  'Microsoft YaHei', sans-serif;
+  /* 默认字体栈（2026-12-13 用户选定）：系统字体。
+     Windows 中文落到微软雅黑；它没有原生 Semibold，600/700 会走合成伪粗，
+     因此下面用 line-height 做字面补偿，而不是靠加粗硬撑。
+     @font-face 的 MiSans / Inter 文件仍会被 ?font=misans 按需加载。 */
+  --hf-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
+                  'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
   --el-font-family: var(--hf-font-sans);
   /* 唯一「保留粗体」的出口：MiSans Display 是 Bold 字形，现仅剩顶部品牌名 /
      Hero 左标题两处使用（主导航 2026-11-10 已按用户要求降档摘除）。
      其余任何模块写 font-bold / 800 / 900 最多只到 MiSans 的 Semibold，
      不会再出现厚重感（见 misans.css 生成脚本）。
      以后想让某处变粗，加这一行即可；想全局更轻，只改脚本 FACE_SPECS。 */
-  --hf-font-strong: 'Inter Variable', 'MiSans Display', -apple-system, BlinkMacSystemFont,
-                    'Segoe UI', system-ui, 'PingFang SC', 'HarmonyOS Sans SC',
-                    'Microsoft YaHei', sans-serif;
+  --hf-font-strong: var(--hf-font-sans);
 
   /* ===== 大屏内容区宽度策略（2026-11-12）=====
      背景：Tailwind 默认 container 在 2xl(1536px) 硬封顶，24"/27"/4K 越宽
@@ -114,21 +115,24 @@ body {
   overflow-y: scroll;
   scrollbar-gutter: stable;
   font-family: var(--hf-font-sans);
+  /* 系统栈中文（微软雅黑）字面率偏小、行框偏紧，1.5 → 1.6 让字面舒展，
+     不靠 600 的合成伪粗硬撑（伪粗会把字形挤得更矮更窄）。 */
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 字体 A/B 对比开关：?font=system 临时切回改版前的系统栈（见 main.ts）。
+/* 字体 A/B 对比开关：默认已是系统栈；?font=misans 临时切回自托管 MiSans（见 main.ts）。
    只换变量值，一处生效全站：body / Element Plus / TopToolBar / SiteFooter /
-   Tailwind 的 font-sans 都引用 --hf-font-sans。变量未被引用时 @font-face
-   不会发起任何字体请求，所以此开关下与改版前完全一致、零残留。 */
-/* 注意：此栈刻意不含 'MiSans' —— 该族名已被 misans.css 的 @font-face 注册，
-   一旦出现在栈里就会命中 web font，开关便不再是「改版前的系统栈」。 */
-html.font-system {
-  --hf-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
-                  'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
-  /* 例外区也得跟着回退，否则仍会命中 MiSans Display 的 Bold web font */
-  --hf-font-strong: var(--hf-font-sans);
+   Tailwind 的 font-sans 都引用 --hf-font-sans。默认态下 @font-face 不会被引用，
+   因此不发起任何字体请求；加 ?font=misans 才按需加载 web font。 */
+html.font-misans {
+  --hf-font-sans: 'Inter Variable', 'MiSans', -apple-system, BlinkMacSystemFont,
+                  'Segoe UI', system-ui, 'PingFang SC', 'HarmonyOS Sans SC',
+                  'Microsoft YaHei', sans-serif;
+  --hf-font-strong: 'Inter Variable', 'MiSans Display', -apple-system, BlinkMacSystemFont,
+                    'Segoe UI', system-ui, 'PingFang SC', 'HarmonyOS Sans SC',
+                    'Microsoft YaHei', sans-serif;
 }
 
 /* ============ 全站中性页面画布（视觉设计系统 2.0） ============ */
