@@ -520,7 +520,10 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   padding: 0.625rem 1.25rem;
-  font-size: 0.9375rem;
+  /* 系统栈（微软雅黑）字面偏小：15px 看着发矮，提到 16px + 固定行高更舒展；
+     不额外加 letter-spacing，避免 1x 屏落在分数像素上发糊。 */
+  font-size: 1rem;
+  line-height: 1.5;
   font-weight: 600;
   color: #374151;
   text-align: center;

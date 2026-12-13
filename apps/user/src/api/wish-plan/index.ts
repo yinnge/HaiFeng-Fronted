@@ -65,9 +65,9 @@ export interface WishPlanGroupVO {
   recommendationYear: number
   recommendationRate: number
   allExported?: boolean
-  /** 组级安全等级（0~1），取组内专业快照 safetyLevel 最大值 */
-  safetyLevel?: number
-  /** 组级等级简写（搏/冲/稳/保/垫/禁） */
+  /** 组级安全等级（0~1），取组内专业快照 safetyLevel 最大值；整组数据不足时为 null */
+  safetyLevel?: number | null
+  /** 组级等级简写（搏/冲/稳/保/垫/禁/缺） */
   levelShort?: string
 }
 
@@ -84,7 +84,8 @@ export interface WishPlanMajorVO {
   educationLevel: string
   constraints: string[]
   admissionCount: number
-  safetyLevel: number
+  /** 安全系数；历史数据不足时为 null（levelShort = "缺"） */
+  safetyLevel: number | null
   levelShort: string
   isExported?: boolean
   historyScores: {
@@ -103,7 +104,7 @@ export interface WishPlanMajorVO {
 export interface WishExportMajorVO {
   majorId: string
   majorName: string
-  safetyLevel: number
+  safetyLevel: number | null
   levelShort: string
 }
 

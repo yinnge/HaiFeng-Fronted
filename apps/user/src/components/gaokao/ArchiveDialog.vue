@@ -18,7 +18,7 @@ import {
 } from '@/api/gaokao'
 import { saveArchiveSmart } from '@/utils/gaokaoArchive'
 import ProvincePicker from './ProvincePicker.vue'
-import { useProvinceLock } from '@/composables/useProvinceLock'
+import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
 import bgImg from '@/assets/img_1.png'
 
 // 弹窗背景：顶部铺插画（img_1.png，1672×941 横图，100% 宽约 360px 高），
@@ -313,7 +313,7 @@ watch(
       restoringData = init
       Object.assign(form, {
         gaokaoYear: init.gaokaoYear || new Date().getFullYear(),
-        gaokaoProvince: init.gaokaoProvince,
+        gaokaoProvince: FIXED_PROVINCE,
         score: init.score || 0,
         rank: init.rank || 0,
         subjectType: init.subjectType || '',
@@ -335,7 +335,7 @@ watch(
         gaokaoYear: yearOptions.value.length
           ? yearOptions.value[yearOptions.value.length - 1]
           : new Date().getFullYear(),
-        gaokaoProvince: '北京',
+        gaokaoProvince: FIXED_PROVINCE,
         score: 0,
         rank: 0,
         subjectType: '',

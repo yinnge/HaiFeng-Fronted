@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
@@ -64,12 +64,20 @@ const searchForm = reactive({
   subjectFilter: true,
 })
 
-// 分页
+// 无限滚动分批加载：每批拉取的条数（后端 size 上限已放宽到 300）
+const PAGE_SIZE = 200
+// pagination 仅记录加载进度：page = 已加载批次数，total = 后端返回的匹配总数
 const pagination = reactive({
   page: 1,
-  size: 10,
+  size: PAGE_SIZE,
   total: 0,
 })
+// 触底加载状态
+const loadingMore = ref(false)
+const loadMoreTarget = ref<HTMLElement | null>(null)
+let loadMoreObserver: IntersectionObserver | null = null
+// 是否还有更多可加载
+const hasMore = computed(() => groups.value.length < pagination.total)
 
 // 安全系数档位筛选（写死 5 档：搏/冲/稳/保/垫）
 // 搏档查询下限用 0.01（排除"禁"报组），卡片仍显示 0.00 ~ 0.30
@@ -158,29 +166,6 @@ async function fetchLevelDict() {
   }
 }
 
-// 分页计算
-const totalPages = computed(() => Math.ceil(pagination.total / pagination.size))
-
-const paginationPages = computed(() => {
-  const total = totalPages.value
-  const current = pagination.page
-  const pages: (number | string)[] = []
-
-  if (total <= 7) {
-    for (let i = 1; i <= total; i++) pages.push(i)
-  } else {
-    pages.push(1)
-    if (current > 3) pages.push('...')
-    const start = Math.max(2, current - 1)
-    const end = Math.min(total - 1, current + 1)
-    for (let i = start; i <= end; i++) pages.push(i)
-    if (current < total - 2) pages.push('...')
-    pages.push(total)
-  }
-
-  return pages
-})
-
 // 加载档案（登录=服务端，游客=localStorage；登录且服务端无档案时游客档案自动迁移入库）
 async function loadArchive() {
   try {
@@ -226,10 +211,20 @@ function promptArchiveOnce(msg: string) {
   archiveBarRef.value?.openDialog()
 }
 
-// 加载专业组
-async function loadGroups() {
+// 加载专业组。reset=true 表示新一轮查询（搜索/切档/换档案），清空后从第一页重载；
+// reset=false 表示触底加载下一批，结果追加到现有列表。
+async function loadGroups(reset = true) {
   if (!archive.value) return
-  loading.value = true
+  if (reset) {
+    pagination.page = 1
+    groups.value = []
+    groupConflicts.value = new Map()
+    expandedGroupId.value = null
+    majors.value = []
+  }
+  const firstBatch = pagination.page === 1
+  if (firstBatch) loading.value = true
+  else loadingMore.value = true
   try {
     const active = safetyLevelOptions.find(o => o.short === activeSafetyShort.value)
     const res = await getGroupPage({
@@ -246,10 +241,12 @@ async function loadGroups() {
       ...guestArchiveParams.value,
     })
     const data = res.data.data
-    groups.value = data.records
-    pagination.total = data.total
-    // 并行检查约束
-    checkAllGroupConstraints()
+    const newRecords = data.records || []
+    // 追加而非替换：实现"一直往下滑"的连续浏览体验
+    groups.value.push(...newRecords)
+    pagination.total = data.total ?? 0
+    // 只检查本批新增的组，避免每加载一批就把全部历史组重查一遍（请求数随滚动指数膨胀）
+    checkConstraintsForGroups(newRecords)
   } catch (e: any) {
     const msg = e?.message || '加载专业组失败'
     // 档案缺失（1010）：提示一次 + 直接打开档案弹窗，避免每次查询都弹提示
@@ -260,41 +257,39 @@ async function loadGroups() {
     }
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
-// 并行检查所有专业组约束（需登录接口，游客跳过避免 401 空打）
-async function checkAllGroupConstraints() {
-  if (!isLoggedIn()) return
-  const promises = groups.value
-    .filter(g => !g.masked)
-    .map(async (g) => {
+// 触底加载下一批：由 IntersectionObserver 哨兵触发，加状态锁防止重复/并发加载
+async function loadMoreGroups() {
+  if (loading.value || loadingMore.value || !hasMore.value) return
+  pagination.page += 1
+  await loadGroups(false)
+}
+
+// 检查指定专业组的约束冲突（需登录接口，游客跳过避免 401 空打）。
+// 限制并发为 6，避免一批 200 个组瞬间打出上百个请求拖垮浏览器与后端。
+const CONSTRAINT_CHECK_CONCURRENCY = 6
+async function checkConstraintsForGroups(list: AdmissionGroupVO[]) {
+  if (!isLoggedIn() || list.length === 0) return
+  const targets = list.filter(g => !g.masked)
+  for (let i = 0; i < targets.length; i += CONSTRAINT_CHECK_CONCURRENCY) {
+    const batch = targets.slice(i, i + CONSTRAINT_CHECK_CONCURRENCY)
+    await Promise.all(batch.map(async (g) => {
       try {
         const res = await checkGroupConstraint(g.id)
         groupConflicts.value.set(g.id, res.data.data)
       } catch {
         // 静默处理
       }
-    })
-  await Promise.all(promises)
+    }))
+  }
 }
 
-// 搜索
+// 搜索 / 切档位：重置列表并从第一批重新加载
 function handleSearch() {
-  pagination.page = 1
-  loadGroups()
-}
-
-// 分页
-function handlePageChange(page: number) {
-  pagination.page = page
-  loadGroups()
-}
-
-function handleSizeChange(size: number) {
-  pagination.size = size
-  pagination.page = 1
-  loadGroups()
+  loadGroups(true)
 }
 
 // 展开/收起专业组
@@ -322,13 +317,25 @@ async function toggleExpand(groupId: string) {
 }
 
 // 切换专业选中状态
-function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMajorVO) {
+async function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMajorVO) {
   if (major.levelShort === '禁') {
     ElMessage.warning('该专业为禁级别，不允许添加')
     return
   }
   // 仅"添加"时校验档位推荐上限（取消勾选放行）
   const isSelected = selectionStore.isMajorSelected(major.majorCode)
+  // 数据不足：允许加入，但必须二次确认（取消勾选无需确认）
+  if (!isSelected && major.levelShort === '缺') {
+    try {
+      await ElMessageBox.confirm(
+        '该专业历史数据不足，无法评估录取概率，是否仍要加入志愿表？',
+        '数据不足',
+        { type: 'warning', confirmButtonText: '仍要加入', cancelButtonText: '取消' }
+      )
+    } catch {
+      return
+    }
+  }
   if (!isSelected) {
     const dict = levelDict.value.find(d => d.nameShort === major.levelShort)
     if (dict && dict.limit > 0) {
@@ -431,6 +438,24 @@ onMounted(() => {
   fetchLevelDict()
   // 进入专业组查询页即清理指向已删除/禁用专业组的孤儿暂存项，使"志愿表"角标计数准确
   selectionStore.pruneInvalidSelections()
+
+  // 触底自动加载：观察列表末尾哨兵，进入视口即拉下一批。
+  // rootMargin 提前 200px 触发，滚动更顺滑；哨兵由 v-if 控制显隐，用 watch 重新绑定。
+  loadMoreObserver = new IntersectionObserver((entries) => {
+    if (entries.some(e => e.isIntersecting)) loadMoreGroups()
+  }, { rootMargin: '200px' })
+})
+
+// 哨兵元素挂载/卸载时重新绑定观察，确保只有"还有更多"时才触发
+watch(loadMoreTarget, (el, oldEl) => {
+  if (!loadMoreObserver) return
+  if (oldEl) loadMoreObserver.unobserve(oldEl)
+  if (el) loadMoreObserver.observe(el)
+})
+
+onUnmounted(() => {
+  loadMoreObserver?.disconnect()
+  loadMoreObserver = null
 })
 </script>
 
@@ -702,61 +727,19 @@ onMounted(() => {
         </TransitionGroup>
       </div>
 
-      <!-- 分页 -->
-      <div v-if="pagination.total > pagination.size" class="mt-8 flex justify-center">
-        <div class="inline-flex items-center gap-1 bg-white rounded-2xl shadow-hf border border-surface-border p-1.5">
-          <button
-            class="w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
-            :class="pagination.page <= 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-sem-blue-bg hover:text-sem-blue'"
-            :disabled="pagination.page <= 1"
-            @click="handlePageChange(pagination.page - 1)"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-
-          <template v-for="p in paginationPages" :key="p">
-            <span v-if="p === '...'" class="w-9 h-9 flex items-center justify-center text-gray-400">...</span>
-            <button
-              v-else
-              class="w-9 h-9 flex items-center justify-center rounded-xl text-sm font-medium transition-all duration-200"
-              :class="p === pagination.page
-                ? 'bg-sem-blue text-white shadow-[0_4px_12px_rgba(59,130,246,0.24)]'
-                : 'text-gray-600 hover:bg-sem-blue-bg hover:text-sem-blue'"
-              @click="handlePageChange(p as number)"
-            >
-              {{ p }}
-            </button>
-          </template>
-
-          <button
-            class="w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
-            :class="pagination.page >= totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-sem-blue-bg hover:text-sem-blue'"
-            :disabled="pagination.page >= totalPages"
-            @click="handlePageChange(pagination.page + 1)"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-
-          <div class="w-px h-6 bg-gray-200 mx-1" />
-
-          <div class="flex items-center gap-2 px-3">
-            <span class="text-sm text-gray-500">每页</span>
-            <select
-              v-model="pagination.size"
-              class="h-8 px-2 rounded-lg border border-surface-strong text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-sem-blue/20 focus:border-sem-blue transition-all"
-              @change="handleSizeChange(pagination.size)"
-            >
-              <option :value="10">10</option>
-              <option :value="20">20</option>
-              <option :value="30">30</option>
-              <option :value="50">50</option>
-            </select>
-            <span class="text-sm text-gray-500">条</span>
-          </div>
+      <!-- 触底自动加载：哨兵进入视口即加载下一批，无需翻页 -->
+      <div v-if="groups.length > 0" class="mt-8 flex flex-col items-center justify-center gap-2 py-2">
+        <div v-if="loadingMore" class="flex items-center gap-2 text-sm text-gray-500">
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 0ms" />
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 150ms" />
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 300ms" />
+          <span class="ml-1">正在加载更多专业组...</span>
+        </div>
+        <div v-else-if="hasMore" ref="loadMoreTarget" class="h-6" />
+        <div v-else class="flex items-center gap-3 text-xs text-gray-400 py-2">
+          <span class="w-16 h-px bg-gray-200" />
+          <span>已加载全部 {{ groups.length }} 个专业组</span>
+          <span class="w-16 h-px bg-gray-200" />
         </div>
       </div>
     </main>

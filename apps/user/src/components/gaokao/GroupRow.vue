@@ -25,6 +25,7 @@ const safetyColorMap: Record<string, string> = {
   '保': '#22c55e',
   '垫': '#3b82f6',
   '禁': '#94a3b8',
+  '缺': '#94a3b8',
 }
 
 const safetyGradientMap: Record<string, string> = {
@@ -34,10 +35,15 @@ const safetyGradientMap: Record<string, string> = {
   '保': 'from-green-500 to-green-600',
   '垫': 'from-blue-500 to-blue-600',
   '禁': 'from-gray-400 to-gray-500',
+  '缺': 'from-slate-400 to-slate-500',
 }
 
 const safetyBallColor = computed(() => safetyColorMap[props.group.levelShort] || '#94a3b8')
 const safetyGradient = computed(() => safetyGradientMap[props.group.levelShort] || 'from-gray-400 to-gray-500')
+/** 数据不足时 safetyLevel 为 null，不能再按数字渲染（否则会显示 0%） */
+const safetyPercent = computed(() =>
+  props.group.safetyLevel == null ? null : Math.round(props.group.safetyLevel * 100)
+)
 const hasHardConflict = computed(() => props.conflicts && !props.conflicts.isPass)
 const hasSoftConflict = computed(() => props.conflicts && props.conflicts.isPass && props.conflicts.softConflicts.length > 0)
 
@@ -88,7 +94,10 @@ const cardClass = computed(() => {
           </span>
           <div class="absolute -inset-1 rounded-2xl opacity-20 blur-sm" :style="{ backgroundColor: safetyBallColor }" />
         </div>
-        <span class="mt-2 text-xs font-medium text-gray-500 tabular-nums">{{ (group.safetyLevel * 100).toFixed(0) }}%</span>
+        <span
+          class="mt-2 text-xs font-medium text-gray-500 tabular-nums"
+          :title="safetyPercent === null ? '历史数据不足，暂无法评估录取概率' : undefined"
+        >{{ safetyPercent === null ? '—' : safetyPercent + '%' }}</span>
       </div>
 
       <div class="flex-1 min-w-0 p-5">

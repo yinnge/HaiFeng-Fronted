@@ -13,7 +13,7 @@ import {
   type GaokaoArchiveForm,
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
-import { useProvinceLock } from '@/composables/useProvinceLock'
+import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
 
 const GUEST_ARCHIVE_KEY = 'haifeng:guest-gaokao-archive'
 
@@ -61,8 +61,10 @@ export interface ArchiveSource {
  */
 export async function loadArchiveSmart(): Promise<ArchiveSource> {
   const source = await readArchiveSmart()
+  // 省份全端固定为山西：无论档案来自服务端还是游客本地，统一覆盖省份为固定值
+  if (source.archive) source.archive.gaokaoProvince = FIXED_PROVINCE
   const { setProvinceLocked } = useProvinceLock()
-  setProvinceLocked(isLoggedIn() && !!source.archive && !source.fromGuest)
+  setProvinceLocked(true)
   return source
 }
 
@@ -134,16 +136,18 @@ async function confirmProvinceBeforeSave(): Promise<boolean> {
 
 /** 保存档案：登录 → 入库（首次保存先确认省份）；游客 → localStorage */
 export async function saveArchiveSmart(form: GaokaoArchiveForm): Promise<SaveArchiveResult> {
+  // 省份全端固定：落库 / 落本地前强制写死山西，杜绝历史非山西省份被提交
+  const payload: GaokaoArchiveForm = { ...form, gaokaoProvince: FIXED_PROVINCE }
   if (isLoggedIn()) {
     if (!(await confirmProvinceBeforeSave())) {
       return { toServer: false, canceled: true }
     }
-    await saveArchive(form)
+    await saveArchive(payload)
     clearGuestArchive()
-    // 服务端已落档 → 省份锁定，之后不可再改
+    // 服务端已落档 → 省份锁定（恒 true），之后不可再改
     useProvinceLock().setProvinceLocked(true)
     return { toServer: true, canceled: false }
   }
-  saveGuestArchive(form)
+  saveGuestArchive(payload)
   return { toServer: false, canceled: false }
 }

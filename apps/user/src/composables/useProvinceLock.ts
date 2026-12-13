@@ -1,16 +1,27 @@
 // apps/user/src/composables/useProvinceLock.ts
 // 高考省份锁定状态（模块级单例，多组件共享）：
-// - false：游客（未登录）或 登录但服务端还没有档案 → 省份可随便切换
-// - true ：已登录且已在服务端保存过档案 → 省份锁定，
-//          导航栏吸附条与档案表单里的「高考省份」都不可再改（后端同样强制）。
-// 状态由 utils/gaokaoArchive.ts 的 loadArchiveSmart / saveArchiveSmart 统一同步。
+// 当前阶段仅山西有完整数据，故高考省份全端固定为山西（纯前端，不改后端）。
+// - FIXED_PROVINCE：全端唯一省份；所有省份选择器默认此值且置灰不可改，
+//   档案读写入口（utils/gaokaoArchive.ts）统一覆盖为此值。
+// - provinceLocked：恒为 true（省份固定），所有消费方（吸附条 / 首页卡片 / 档案弹窗）
+//   的 ProvincePicker 一律置灰，提示「省份已确认，不可修改」。
+// 状态由 utils/gaokaoArchive.ts 的 loadArchiveSmart / saveArchiveSmart 同步。
 import { ref } from 'vue'
 
-const provinceLocked = ref(false)
+/** 高考省份固定值：仅山西有完整数据，全端锁定为山西 */
+export const FIXED_PROVINCE = '山西'
+
+/** 省份锁定状态：恒为 true（省份全端固定为山西） */
+const provinceLocked = ref(true)
 
 export function useProvinceLock() {
-  function setProvinceLocked(val: boolean) {
-    provinceLocked.value = val
+  /**
+   * 兼容既有调用方；无论传入何值，锁定状态恒为 true。
+   * 保留参数以兼容 loadArchiveSmart / saveArchiveSmart 的既有调用。
+   */
+  function setProvinceLocked(_val: boolean) {
+    void _val
+    provinceLocked.value = true
   }
   return { provinceLocked, setProvinceLocked }
 }

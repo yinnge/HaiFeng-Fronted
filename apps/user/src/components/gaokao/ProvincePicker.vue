@@ -2,7 +2,8 @@
 // apps/user/src/components/gaokao/ProvincePicker.vue
 // 省份选择器：触发按钮只显示省份名（居中、无下拉箭头），
 // 悬停/点击弹出 6 列网格省份面板（非一列下拉）。
-// 选中项：蓝色文字 + 浅蓝背景；悬停浅蓝。
+// 当前阶段省份全端固定山西、选择器恒禁用；面板选中态配色仍统一为橙色系，
+// 以备后续开放切换时保持一致（选中项：深橙文字 + 浅橙背景；悬停浅橙）。
 // variant: 'bar' = 吸附条小按钮；'form' = 弹窗内表单输入框样式（更高、中性边框）
 import { ref, computed } from 'vue'
 import { ProvinceOptions } from '@haifeng/shared'
@@ -20,7 +21,7 @@ const props = withDefaults(
      */
     disabled?: boolean
   }>(),
-  { variant: 'bar', placeholder: '北京', national: false, disabled: false },
+  { variant: 'bar', placeholder: '山西', national: false, disabled: false },
 )
 
 const emit = defineEmits<{
@@ -112,9 +113,9 @@ function pick(val: string) {
 }
 
 .pp-trigger-bar:hover {
-  background: var(--sem-blue-bg);
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.45) inset;
-  color: var(--sem-blue);
+  background: var(--brand-orange-bg);
+  box-shadow: 0 0 0 1.5px rgba(249, 115, 22, 0.45) inset;
+  color: var(--brand-orange-text);
 }
 
 /* 弹窗表单输入框样式：高 44px、中性底、图标+省份名整体居中 */
@@ -137,13 +138,13 @@ function pick(val: string) {
   width: 17px;
   height: 17px;
   flex-shrink: 0;
-  color: var(--sem-blue);
+  color: var(--brand-orange);
 }
 
 .pp-trigger-form:hover {
-  background: var(--sem-blue-bg);
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.45) inset;
-  color: var(--sem-blue);
+  background: var(--brand-orange-bg);
+  box-shadow: 0 0 0 1.5px rgba(249, 115, 22, 0.45) inset;
+  color: var(--brand-orange-text);
 }
 
 /* ===== 禁用态（省份已锁定）：置灰 + 禁止 hover 反馈 ===== */
@@ -184,16 +185,16 @@ function pick(val: string) {
 }
 
 .pp-cell:hover {
-  background: var(--sem-blue-bg);
-  border-color: var(--sem-blue-soft);
-  color: var(--sem-blue);
+  background: var(--brand-orange-bg);
+  border-color: var(--brand-orange-soft);
+  color: var(--brand-orange-text);
 }
 
 .pp-cell-active,
 .pp-cell-active:hover {
-  background: var(--sem-blue-bg);
-  border-color: var(--sem-blue);
-  color: var(--sem-blue);
+  background: var(--brand-orange-bg);
+  border-color: var(--brand-orange);
+  color: var(--brand-orange-text);
   font-weight: 700;
 }
 </style>

@@ -72,6 +72,13 @@ const safetyColorMap: Record<string, string> = {
   '稳': '#FADB14',
   '保': '#52C41A',
   '垫': '#1890FF',
+  '禁': '#999999',
+  '缺': '#94A3B8',
+}
+
+/** 安全系数百分比文案：数据不足（null）时显示 —，避免出现 0% */
+function safetyPercentText(level: number | null | undefined): string {
+  return level == null ? '—' : `${Math.round(level * 100)}%`
 }
 
 const mapResults = computed<MapResultItem[]>(() => {
@@ -455,7 +462,7 @@ function renderMd(md: string | null | undefined) {
                           {{ major.levelShort }}
                         </span>
                         <span class="font-medium text-gray-700">{{ major.majorName }}</span>
-                        <span class="text-gray-400">{{ (major.safetyLevel * 100).toFixed(0) }}%</span>
+                        <span class="text-gray-400">{{ safetyPercentText(major.safetyLevel) }}</span>
                         <template v-if="major.employmentRate != null">
                           <span class="text-gray-300">|</span>
                           <span class="text-gray-500">就业{{ (major.employmentRate * 100).toFixed(0) }}%</span>
