@@ -59,7 +59,8 @@ export interface MapResultItem {
 
 export interface MapResultMajor {
   majorName: string
-  safetyLevel: number
+  /** 安全系数；历史数据不足时为 null（levelShort = "缺"） */
+  safetyLevel: number | null
   levelShort: string
   employmentRate: number | null
   salaryMin: number | null

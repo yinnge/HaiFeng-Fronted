@@ -43,7 +43,8 @@ export interface YearScoreVO {
 export interface AdmissionGroupVO {
   id: string
   masked: boolean
-  safetyLevel: number
+  /** 安全系数；历史数据不足时为 null（levelShort = "缺"） */
+  safetyLevel: number | null
   levelShort: string
   safetyDescription: string
   universityName: string
@@ -63,7 +64,8 @@ export interface AdmissionGroupVO {
 
 export interface AdmissionMajorVO {
   id: string
-  safetyLevel: number
+  /** 安全系数；历史数据不足时为 null（levelShort = "缺"） */
+  safetyLevel: number | null
   levelShort: string
   safetyDescription: string
   majorCode: string

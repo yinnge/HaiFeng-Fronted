@@ -26,6 +26,12 @@ const formData = reactive<GaokaoConfigUpdateDTO>({
   weightSoftGroup: 0.6,
   weightSoftBoth: 0.3,
   yearWeights: [1.0, 0.8, 0.6, 0.4, 0.2],
+  avgRankFallbackFactor: 0.95,
+  minEvidenceCoverage: 0.3,
+  completenessFloor: 0.55,
+  qualityPullCap: 0.35,
+  lineStalenessDecay: 0.85,
+  lineStalenessFloor: 0.6,
 })
 
 const fetchData = async () => {
@@ -57,6 +63,13 @@ const openEditDialog = () => {
   formData.weightSoftGroup = d.weightSoftGroup
   formData.weightSoftBoth = d.weightSoftBoth
   formData.yearWeights = d.yearWeights ? [...d.yearWeights] : [1.0, 0.8, 0.6, 0.4, 0.2]
+  // 兜底与数据质量参数：老数据可能为 null，回填时给默认值
+  formData.avgRankFallbackFactor = d.avgRankFallbackFactor ?? 0.95
+  formData.minEvidenceCoverage = d.minEvidenceCoverage ?? 0.3
+  formData.completenessFloor = d.completenessFloor ?? 0.55
+  formData.qualityPullCap = d.qualityPullCap ?? 0.35
+  formData.lineStalenessDecay = d.lineStalenessDecay ?? 0.85
+  formData.lineStalenessFloor = d.lineStalenessFloor ?? 0.6
   dialogVisible.value = true
 }
 
@@ -74,6 +87,12 @@ const handleSubmit = async () => {
       weightSoftGroup: formData.weightSoftGroup,
       weightSoftBoth: formData.weightSoftBoth,
       yearWeights: formData.yearWeights,
+      avgRankFallbackFactor: formData.avgRankFallbackFactor,
+      minEvidenceCoverage: formData.minEvidenceCoverage,
+      completenessFloor: formData.completenessFloor,
+      qualityPullCap: formData.qualityPullCap,
+      lineStalenessDecay: formData.lineStalenessDecay,
+      lineStalenessFloor: formData.lineStalenessFloor,
     })
     if (res.data.code === 200) {
       ElMessage.success('修改成功')
@@ -165,6 +184,29 @@ onMounted(() => {
           </el-descriptions>
         </el-tab-pane>
 
+        <el-tab-pane label="兜底与数据质量" name="fallback">
+          <el-descriptions :column="2" border class="config-descriptions">
+            <el-descriptions-item label="中位位次兜底系数">
+              {{ configData?.avgRankFallbackFactor ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="证据覆盖率下限">
+              {{ configData?.minEvidenceCoverage ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="数据完整度下限系数">
+              {{ configData?.completenessFloor ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="数据质量收缩幅度上限">
+              {{ configData?.qualityPullCap ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="批次线陈旧衰减系数">
+              {{ configData?.lineStalenessDecay ?? '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="批次线陈旧衰减下限">
+              {{ configData?.lineStalenessFloor ?? '-' }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </el-tab-pane>
+
         <el-tab-pane label="年份衰减权重" name="year">
           <el-descriptions :column="5" border class="config-descriptions">
             <el-descriptions-item
@@ -221,6 +263,27 @@ onMounted(() => {
           </el-form-item>
           <el-form-item label="专业组+专业软约束折扣" required>
             <el-input-number v-model="formData.weightSoftBoth" :min="0" :max="1" :step="0.1" :precision="1" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+
+          <el-divider />
+          <h4 class="form-section-title">兜底与数据质量</h4>
+          <el-form-item label="中位位次兜底系数" required>
+            <el-input-number v-model="formData.avgRankFallbackFactor" :min="0.5" :max="1" :step="0.005" :precision="3" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="证据覆盖率下限" required>
+            <el-input-number v-model="formData.minEvidenceCoverage" :min="0" :max="1" :step="0.01" :precision="2" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="数据完整度下限系数" required>
+            <el-input-number v-model="formData.completenessFloor" :min="0" :max="1" :step="0.01" :precision="2" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="数据质量收缩幅度上限" required>
+            <el-input-number v-model="formData.qualityPullCap" :min="0" :max="0.9" :step="0.01" :precision="2" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="批次线陈旧衰减系数" required>
+            <el-input-number v-model="formData.lineStalenessDecay" :min="0.1" :max="1" :step="0.01" :precision="2" controls-position="right" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="批次线陈旧衰减下限" required>
+            <el-input-number v-model="formData.lineStalenessFloor" :min="0" :max="1" :step="0.01" :precision="2" controls-position="right" style="width: 100%;" />
           </el-form-item>
 
           <el-divider />

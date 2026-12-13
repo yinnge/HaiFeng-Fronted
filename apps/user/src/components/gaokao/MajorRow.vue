@@ -20,6 +20,7 @@ const safetyColorMap: Record<string, string> = {
   '保': '#22c55e',
   '垫': '#3b82f6',
   '禁': '#94a3b8',
+  '缺': '#94a3b8',
 }
 
 const safetyGradientMap: Record<string, string> = {
@@ -29,11 +30,16 @@ const safetyGradientMap: Record<string, string> = {
   '保': 'from-green-500 to-green-600',
   '垫': 'from-blue-500 to-blue-600',
   '禁': 'from-gray-400 to-gray-500',
+  '缺': 'from-slate-400 to-slate-500',
 }
 
 const safetyBallColor = computed(() => safetyColorMap[props.major.levelShort] || '#94a3b8')
 const safetyGradient = computed(() => safetyGradientMap[props.major.levelShort] || 'from-gray-400 to-gray-500')
 const canSelect = computed(() => props.major.levelShort !== '禁' && !props.isMasked)
+/** 数据不足时 safetyLevel 为 null，不能按数字渲染（否则会显示 0%） */
+const safetyPercent = computed(() =>
+  props.major.safetyLevel == null ? null : Math.round(props.major.safetyLevel * 100)
+)
 
 /** 学制规范化：'4' → '4年'，'4年' → '4年' */
 const displayDuration = computed(() => {
@@ -65,7 +71,10 @@ const restrictionText = computed(() => {
           {{ major.levelShort }}
         </span>
       </div>
-      <span class="mt-1.5 text-[10px] font-medium text-gray-500 tabular-nums">{{ (major.safetyLevel * 100).toFixed(0) }}%</span>
+      <span
+        class="mt-1.5 text-[10px] font-medium text-gray-500 tabular-nums"
+        :title="safetyPercent === null ? '历史数据不足，暂无法评估录取概率' : undefined"
+      >{{ safetyPercent === null ? '—' : safetyPercent + '%' }}</span>
     </div>
 
     <div class="flex-1 min-w-0 p-4">

@@ -99,6 +99,8 @@ const safetyColorMap: Record<string, string> = {
   '稳': '#eab308',
   '保': '#22c55e',
   '垫': '#3b82f6',
+  '禁': '#94a3b8',
+  '缺': '#94a3b8',
 }
 
 const safetyGradientMap: Record<string, string> = {
@@ -107,6 +109,13 @@ const safetyGradientMap: Record<string, string> = {
   '稳': 'from-yellow-500 to-yellow-600',
   '保': 'from-green-500 to-green-600',
   '垫': 'from-blue-500 to-blue-600',
+  '禁': 'from-gray-400 to-gray-500',
+  '缺': 'from-slate-400 to-slate-500',
+}
+
+/** 安全系数百分比文案：数据不足（null）时显示 —，避免出现 0% */
+function safetyPercentText(level: number | null | undefined): string {
+  return level == null ? '—' : `${Math.round(level * 100)}%`
 }
 
 // 拖拽状态
@@ -542,7 +551,10 @@ function goToPdfHistory() {
                     {{ group.levelShort }}
                   </span>
                 </div>
-                <span class="mt-1 text-[10px] font-medium text-gray-500 tabular-nums">{{ ((group.safetyLevel ?? 0) * 100).toFixed(0) }}%</span>
+                <span
+          class="mt-1 text-[10px] font-medium text-gray-500 tabular-nums"
+          :title="group.safetyLevel == null ? '历史数据不足，暂无法评估录取概率' : undefined"
+        >{{ safetyPercentText(group.safetyLevel) }}</span>
               </div>
 
               <!-- 中：院校信息 -->
@@ -673,7 +685,10 @@ function goToPdfHistory() {
                           {{ major.levelShort }}
                         </span>
                       </div>
-                      <span class="mt-1 text-[9px] font-medium text-gray-500 tabular-nums">{{ (major.safetyLevel * 100).toFixed(0) }}%</span>
+                      <span
+          class="mt-1 text-[9px] font-medium text-gray-500 tabular-nums"
+          :title="major.safetyLevel == null ? '历史数据不足，暂无法评估录取概率' : undefined"
+        >{{ safetyPercentText(major.safetyLevel) }}</span>
                     </div>
 
                     <!-- 专业信息 -->

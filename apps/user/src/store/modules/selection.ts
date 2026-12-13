@@ -10,7 +10,8 @@ export interface SelectedMajor {
   majorCode: string
   majorName: string
   levelShort: string
-  safetyLevel: number
+  /** 安全系数；数据不足（缺）时为 null */
+  safetyLevel: number | null
 }
 
 export interface SelectedGroup {
@@ -18,7 +19,8 @@ export interface SelectedGroup {
   groupName: string
   universityName: string
   levelShort: string
-  safetyLevel: number
+  /** 安全系数；数据不足（缺）时为 null */
+  safetyLevel: number | null
   majors: SelectedMajor[]
 }
 
@@ -71,7 +73,7 @@ export const useSelectionStore = defineStore('selection', () => {
 
   function toggleMajor(
     groupId: string,
-    groupInfo: { groupName: string; universityName: string; levelShort: string; safetyLevel: number },
+    groupInfo: { groupName: string; universityName: string; levelShort: string; safetyLevel: number | null },
     majorInfo: SelectedMajor
   ) {
     // 添加志愿需登录：游客可查询模拟填报，落志愿表前先登录
