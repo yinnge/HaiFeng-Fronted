@@ -90,8 +90,16 @@ const safetyLevelOptions = [
 ]
 const activeSafetyShort = ref<string | null>(null)
 
+// 点击档位：再次点击同一档取消筛选，回到"全部"
 function toggleSafetyLevel(opt: (typeof safetyLevelOptions)[number]) {
   activeSafetyShort.value = activeSafetyShort.value === opt.short ? null : opt.short
+  handleSearch()
+}
+
+// 「全部」：清除档位筛选，查询全部专业组
+function selectAllSafety() {
+  if (activeSafetyShort.value === null) return
+  activeSafetyShort.value = null
   handleSearch()
 }
 
@@ -522,42 +530,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 档位图例 + 已选统计 -->
-      <div class="hf-filter-panel rounded-2xl p-5 mb-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700">冲稳保垫 · 志愿档位</h3>
-          <span class="text-xs text-gray-400">
-            已选 <span class="font-semibold text-gray-600">{{ selectionStore.totalCount }}</span> 个专业
-          </span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div
-            v-for="d in levelDict"
-            :key="d.code"
-            :title="d.description"
-            class="cursor-help rounded-xl border border-white/80 bg-white/90 p-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all hover:bg-white hover:border-blue-200 hover:shadow-[0_4px_12px_rgba(59,130,246,0.10)]"
-          >
-            <div class="flex items-center gap-2 mb-2">
-              <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: d.color }"></span>
-              <span class="text-base font-bold leading-none" :style="{ color: d.color }">{{ d.nameShort }}</span>
-              <span class="text-xs text-gray-500 truncate">{{ d.name }}</span>
-            </div>
-            <div class="text-[11px] text-gray-400 mb-2">
-              安全系数 {{ (d.minCoefficient ?? 0).toFixed(2) }} ~ {{ (d.maxCoefficient ?? 0).toFixed(2) }}
-            </div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="text-gray-500">已选</span>
-              <span
-                class="font-semibold tabular-nums"
-                :class="d.limit > 0 && countForLevel(d.nameShort) >= d.limit ? 'text-red-500' : 'text-gray-700'"
-              >
-                {{ countForLevel(d.nameShort) }} / {{ d.limit }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- 搜索栏 -->
       <div class="hf-filter-panel rounded-2xl p-6 mb-6">
         <div class="flex items-end gap-4 flex-wrap">
@@ -599,10 +571,19 @@ onUnmounted(() => {
             </div>
           </div>
           <!-- 仅选科匹配：独立成列，随 items-end 与输入框底边对齐 -->
-          <div class="flex items-center gap-2.5">
-            <el-switch v-model="searchForm.subjectFilter" class="hf-orange-switch" />
-            <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
-          </div>
+          <el-tooltip
+            content="建议保持勾选。取消勾选后，查询结果可能包含选科要求与你不符的专业组，填报前请自行核对。"
+            placement="top"
+            :show-after="200"
+          >
+            <div class="flex items-center gap-2.5 cursor-help">
+              <el-switch v-model="searchForm.subjectFilter" class="hf-orange-switch" />
+              <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
+              <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+          </el-tooltip>
           <!-- 查询按钮：shrink-0 禁止被压缩 -->
           <button
             class="shrink-0 rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
@@ -628,38 +609,33 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 安全系数档位筛选 -->
-      <div class="hf-filter-panel rounded-2xl p-5 mb-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700">安全系数 · 档位筛选</h3>
-          <span v-if="activeSafetyShort" class="text-xs text-gray-400">再次点击可取消筛选</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <button
-            v-for="opt in safetyLevelOptions"
-            :key="opt.short"
-            type="button"
-            class="rounded-xl border p-3 text-left transition-all duration-200 cursor-pointer"
-            :class="activeSafetyShort === opt.short ? '' : 'border-white/80 bg-white/90 hover:bg-white hover:border-blue-200 hover:shadow-[0_4px_12px_rgba(59,130,246,0.10)]'"
-            :style="activeSafetyShort === opt.short
-              ? { borderColor: opt.color, backgroundColor: opt.color + '14', boxShadow: `0 0 0 1px ${opt.color}55` }
-              : {}"
-            @click="toggleSafetyLevel(opt)"
-          >
-            <!-- 小数范围放最前、高亮显示 -->
-            <div
-              class="text-sm font-bold tabular-nums"
-              :style="{ color: activeSafetyShort === opt.short ? opt.color : '#4b5563' }"
-            >
-              {{ opt.rangeText }}
-            </div>
-            <div class="mt-2 flex items-center gap-2">
-              <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: opt.color }" />
-              <span class="text-base font-bold leading-none" :style="{ color: opt.color }">{{ opt.short }}</span>
-              <span class="text-xs text-gray-500 truncate">{{ opt.name }}</span>
-            </div>
-          </button>
-        </div>
+      <!-- 安全系数档位筛选：横向 tab 栏，紧贴下方专业组列表 -->
+      <div class="safety-tabbar mb-3" role="tablist" aria-label="安全系数档位筛选">
+        <!-- 全部：点击清除档位筛选，回到查询全部 -->
+        <button
+          type="button"
+          role="tab"
+          class="safety-tab"
+          :class="{ 'is-active': activeSafetyShort === null }"
+          :aria-selected="activeSafetyShort === null"
+          @click="selectAllSafety"
+        >
+          <span class="st-name">全部</span>
+          <span class="st-range">不限系数</span>
+        </button>
+        <button
+          v-for="opt in safetyLevelOptions"
+          :key="opt.short"
+          type="button"
+          role="tab"
+          class="safety-tab"
+          :class="{ 'is-active': activeSafetyShort === opt.short }"
+          :aria-selected="activeSafetyShort === opt.short"
+          @click="toggleSafetyLevel(opt)"
+        >
+          <span class="st-name">{{ opt.short }}</span>
+          <span class="st-range tabular-nums">{{ opt.rangeText }}</span>
+        </button>
       </div>
 
       <!-- 专业组列表 -->
@@ -881,6 +857,68 @@ onUnmounted(() => {
 /* 「仅选科匹配」开关：跟随品牌橙，与查询 / 志愿表 CTA 同色系 */
 .hf-orange-switch {
   --el-switch-on-color: #f97316;
+}
+
+/* 安全系数档位 tab 栏：横排紧贴列表，底部一条黑线；未选中黑字，选中橙底白字 + 橙下划线 */
+.safety-tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-bottom: 2px solid #1f2937;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.safety-tabbar::-webkit-scrollbar {
+  display: none;
+}
+.safety-tab {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 14px 11px;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: #1f2937;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.safety-tab:hover {
+  background: #f3f4f6;
+}
+.safety-tab.is-active {
+  background: linear-gradient(135deg, #f97316, #fb923c);
+  color: #fff;
+}
+/* 选中态橙色下划线，压在容器黑线上 */
+.safety-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  background: #f97316;
+  border-radius: 3px 3px 0 0;
+}
+.st-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.st-range {
+  font-size: 11px;
+  line-height: 1.2;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+.safety-tab.is-active .st-range {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .vertical-text {
