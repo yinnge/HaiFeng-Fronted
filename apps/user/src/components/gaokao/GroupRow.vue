@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRechargeDialog } from '@/composables/useRechargeDialog'
 import type { AdmissionGroupVO, ConstraintCheckResult } from '@/api/gaokao'
 
@@ -37,6 +37,12 @@ const safetyGradientMap: Record<string, string> = {
   '禁': 'from-gray-400 to-gray-500',
   '缺': 'from-slate-400 to-slate-500',
 }
+
+// 院校 logo：URL 为空或图片加载失败时回退到校名首字（与 BriefInfoDrawer / 院校列表一致）
+const logoError = ref(false)
+const logoUrl = computed(() => props.group.universityImageUrl?.trim() || '')
+const logoText = computed(() => props.group.universityName?.slice(0, 1) || '校')
+watch(logoUrl, () => { logoError.value = false })
 
 const safetyBallColor = computed(() => safetyColorMap[props.group.levelShort] || '#94a3b8')
 const safetyGradient = computed(() => safetyGradientMap[props.group.levelShort] || 'from-gray-400 to-gray-500')
@@ -102,6 +108,24 @@ const cardClass = computed(() => {
 
       <div class="flex-1 min-w-0 p-5">
         <div class="flex items-center gap-3 flex-wrap">
+          <!-- 院校 logo：null/加载失败 → 校名首字 -->
+          <div
+            v-if="logoUrl && !logoError"
+            class="w-10 h-10 shrink-0 rounded-xl bg-white border border-surface-border overflow-hidden flex items-center justify-center"
+          >
+            <img
+              :src="logoUrl"
+              :alt="group.universityName"
+              class="w-full h-full object-contain"
+              @error="logoError = true"
+            />
+          </div>
+          <div
+            v-else
+            class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-brand-orange/15 to-sem-blue/10 border border-brand-orange/20 flex items-center justify-center text-base font-bold text-brand-orange"
+          >
+            {{ logoText }}
+          </div>
           <span
             class="text-lg font-bold text-gray-800 truncate cursor-pointer transition-colors duration-200 hover:text-sem-blue hover:underline underline-offset-2"
             @click.stop="$emit('clickUniversity', group.universityName)"

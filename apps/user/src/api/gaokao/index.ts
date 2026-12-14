@@ -48,6 +48,8 @@ export interface AdmissionGroupVO {
   levelShort: string
   safetyDescription: string
   universityName: string
+  /** 院校 logo；null 或图片加载失败时前端回退为校名首字 */
+  universityImageUrl?: string | null
   cityName: string
   enrollmentCode: string
   groupCode: string
