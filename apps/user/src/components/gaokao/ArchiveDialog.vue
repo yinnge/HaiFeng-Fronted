@@ -1118,7 +1118,7 @@ onMounted(() => {
   box-shadow: 0 0 0 1px var(--neutral-border) inset;
 }
 
-/* 高考年份：固定不可选，只读展示复刻 el-select wrapper 外观 */
+/* 高考年份：全端固定不可选，置灰只读（灰底灰字 + 无下拉箭头，明确表达固定值而非“暂时禁用”） */
 .archive-dialog .year-readonly {
   box-sizing: border-box;
   height: 44px;
@@ -1127,10 +1127,11 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: #f8fafc;
-  box-shadow: 0 0 0 1px var(--neutral-border-strong) inset, 0 1px 2px rgba(15, 23, 42, 0.03);
+  background: #f1f5f9;
+  box-shadow: 0 0 0 1px var(--neutral-border) inset;
   font-size: 16px;
   font-weight: 500;
-  color: #334155;
+  color: #94a3b8;
+  cursor: default;
 }
 </style>

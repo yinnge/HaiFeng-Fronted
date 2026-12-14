@@ -660,7 +660,7 @@ async function onMockFill() {
   width: 100%;
 }
 
-/* 高考年份：固定不可选，只读展示复刻 el-select wrapper 外观（无下拉箭头） */
+/* 高考年份：全端固定不可选，置灰只读（灰底灰字 + 无下拉箭头，明确表达固定值而非“暂时禁用”） */
 .gk-quick-card .gk-year-readonly {
   box-sizing: border-box;
   height: 44px;
@@ -669,11 +669,12 @@ async function onMockFill() {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--neutral-border-strong) inset, 0 1px 2px rgba(15, 23, 42, 0.03);
+  background: #f1f5f9;
+  box-shadow: 0 0 0 1px var(--neutral-border) inset;
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: #94a3b8;
+  cursor: default;
 }
 
 /* 填报批次：放入 gk-row 栅格第 1 列 → 宽度与「高考省份」一致（上下对齐） */
