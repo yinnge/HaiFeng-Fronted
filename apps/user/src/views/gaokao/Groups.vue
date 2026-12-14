@@ -499,7 +499,7 @@ onUnmounted(() => {
             修改档案
           </button>
           <button
-            class="btn-secondary px-4 py-2 text-sm flex items-center gap-1.5 border-sem-blue/30 text-sem-blue hover:border-sem-blue hover:bg-sem-blue-bg hover:shadow-[0_2px_8px_rgba(59,130,246,0.12)]"
+            class="btn-secondary px-4 py-2 text-sm flex items-center gap-1.5 border-brand-orange/30 text-[#c2410c] hover:border-brand-orange hover:bg-orange-50 hover:text-[#9a3412] hover:shadow-[0_2px_8px_rgba(249,115,22,0.12)]"
             @click="goAiHistory"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -600,12 +600,12 @@ onUnmounted(() => {
           </div>
           <!-- 仅选科匹配：独立成列，随 items-end 与输入框底边对齐 -->
           <div class="flex items-center gap-2.5">
-            <el-switch v-model="searchForm.subjectFilter" />
+            <el-switch v-model="searchForm.subjectFilter" class="hf-orange-switch" />
             <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
           </div>
           <!-- 查询按钮：shrink-0 禁止被压缩 -->
           <button
-            class="shrink-0 rounded-xl bg-sem-blue px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(59,130,246,0.2)] transition-all hover:bg-blue-600 hover:shadow-[0_6px_16px_rgba(59,130,246,0.26)]"
+            class="shrink-0 rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
             @click="handleSearch"
           >
             查询
@@ -876,6 +876,11 @@ onUnmounted(() => {
   border: 1px solid rgba(59, 130, 246, 0.12);
   background: linear-gradient(135deg, #f8fbff 0%, #f4f8fe 55%, #f8fafc 100%);
   box-shadow: 0 2px 10px rgba(59, 130, 246, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* 「仅选科匹配」开关：跟随品牌橙，与查询 / 志愿表 CTA 同色系 */
+.hf-orange-switch {
+  --el-switch-on-color: #f97316;
 }
 
 .vertical-text {
