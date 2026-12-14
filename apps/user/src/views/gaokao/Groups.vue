@@ -431,6 +431,16 @@ function openMajorDrawer(name: string) {
   drawerVisible.value = true
 }
 
+// ===== 回到顶部：滚动超过约一屏后显示，平滑滚回页首（尊重系统 reduced-motion）=====
+const showBackToTop = ref(false)
+function handleScroll() {
+  showBackToTop.value = window.scrollY > 320
+}
+function scrollToTop() {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+}
+
 onMounted(() => {
   // 每次进入页面，「仅选科匹配」默认开启（不论会员类型）
   searchForm.subjectFilter = true
@@ -444,6 +454,10 @@ onMounted(() => {
   loadMoreObserver = new IntersectionObserver((entries) => {
     if (entries.some(e => e.isIntersecting)) loadMoreGroups()
   }, { rootMargin: '200px' })
+
+  // 回到顶部按钮显隐：passive 监听滚动，进入页面先同步一次位置
+  window.addEventListener('scroll', handleScroll, { passive: true })
+  handleScroll()
 })
 
 // 哨兵元素挂载/卸载时重新绑定观察，确保只有"还有更多"时才触发
@@ -456,6 +470,7 @@ watch(loadMoreTarget, (el, oldEl) => {
 onUnmounted(() => {
   loadMoreObserver?.disconnect()
   loadMoreObserver = null
+  window.removeEventListener('scroll', handleScroll)
 })
 </script>
 
@@ -508,7 +523,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 档位图例 + 已选统计 -->
-      <div class="rounded-2xl bg-white p-5 shadow-hf border border-surface-border mb-6">
+      <div class="hf-filter-panel rounded-2xl p-5 mb-6">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-sm font-semibold text-gray-700">冲稳保垫 · 志愿档位</h3>
           <span class="text-xs text-gray-400">
@@ -520,7 +535,7 @@ onUnmounted(() => {
             v-for="d in levelDict"
             :key="d.code"
             :title="d.description"
-            class="cursor-help rounded-xl border border-surface-border bg-slate-50/60 p-3 transition-colors hover:bg-white hover:border-surface-strong"
+            class="cursor-help rounded-xl border border-white/80 bg-white/90 p-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all hover:bg-white hover:border-blue-200 hover:shadow-[0_4px_12px_rgba(59,130,246,0.10)]"
           >
             <div class="flex items-center gap-2 mb-2">
               <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: d.color }"></span>
@@ -544,7 +559,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 搜索栏 -->
-      <div class="rounded-2xl bg-white p-6 shadow-hf border border-surface-border mb-6">
+      <div class="hf-filter-panel rounded-2xl p-6 mb-6">
         <div class="flex items-end gap-4 flex-wrap">
           <div class="flex-1 min-w-[140px] max-w-[220px]">
             <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">院校名称</label>
@@ -614,7 +629,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 安全系数档位筛选 -->
-      <div class="rounded-2xl bg-white p-5 shadow-hf border border-surface-border mb-6">
+      <div class="hf-filter-panel rounded-2xl p-5 mb-6">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-sm font-semibold text-gray-700">安全系数 · 档位筛选</h3>
           <span v-if="activeSafetyShort" class="text-xs text-gray-400">再次点击可取消筛选</span>
@@ -625,7 +640,7 @@ onUnmounted(() => {
             :key="opt.short"
             type="button"
             class="rounded-xl border p-3 text-left transition-all duration-200 cursor-pointer"
-            :class="activeSafetyShort === opt.short ? '' : 'border-surface-border bg-slate-50/60 hover:bg-white hover:border-surface-strong'"
+            :class="activeSafetyShort === opt.short ? '' : 'border-white/80 bg-white/90 hover:bg-white hover:border-blue-200 hover:shadow-[0_4px_12px_rgba(59,130,246,0.10)]'"
             :style="activeSafetyShort === opt.short
               ? { borderColor: opt.color, backgroundColor: opt.color + '14', boxShadow: `0 0 0 1px ${opt.color}55` }
               : {}"
@@ -786,6 +801,22 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <!-- 回到顶部：滚动超过一屏后淡入，点击平滑回顶 -->
+    <Transition name="backtop">
+      <button
+        v-if="showBackToTop"
+        type="button"
+        class="fixed bottom-6 right-3 z-50 group w-12 h-12 rounded-full shadow-hf border border-surface-border bg-white/95 backdrop-blur flex items-center justify-center transition-all hover:shadow-hf-hover hover:border-brand-orange/50"
+        title="回到顶部"
+        aria-label="回到顶部"
+        @click="scrollToTop"
+      >
+        <svg class="w-5 h-5 text-gray-500 group-hover:text-brand-orange transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </Transition>
+
     <!-- 左侧小贴士：常驻切换按钮 + 点击展开的左侧面板 -->
     <button
       class="fixed left-2 top-1/2 -translate-y-1/2 z-50 group w-11 h-auto py-3 rounded-xl shadow-hf border border-surface-border bg-white/95 backdrop-blur flex flex-col items-center gap-1.5 transition-all hover:shadow-hf-hover hover:border-sem-blue/40"
@@ -839,10 +870,29 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* 筛选/图例控制面板：冷蓝灰柔光渐变，作为"控制区"与下方纯白列表卡分层。
+   品牌橙只留给志愿表 / 回到顶部等核心 CTA，避免整页白色卡片糊成一片。 */
+.hf-filter-panel {
+  border: 1px solid rgba(59, 130, 246, 0.12);
+  background: linear-gradient(135deg, #f8fbff 0%, #f4f8fe 55%, #f8fafc 100%);
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
 .vertical-text {
   writing-mode: vertical-rl;
   text-orientation: upright;
   letter-spacing: 2px;
+}
+
+/* 回到顶部：仅动画 opacity + transform（合成层安全，不触发文字重采样发糊） */
+.backtop-enter-active,
+.backtop-leave-active {
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.backtop-enter-from,
+.backtop-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
 }
 
 .slide-enter-active,
