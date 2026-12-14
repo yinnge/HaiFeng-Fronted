@@ -96,16 +96,14 @@ async function onMockFill() {
         </div>
         <div class="gk-item">
           <label class="gk-label">高考年份</label>
-          <el-select v-model="form.gaokaoYear" placeholder="选择年份" class="gk-select" popper-class="gk-select-popper">
-            <el-option v-for="y in yearOptions" :key="y" :label="`${y}年`" :value="y" />
-          </el-select>
+          <div class="gk-select gk-year-readonly">{{ form.gaokaoYear }}年</div>
         </div>
       </div>
 
       <!-- 高考科目（按改革模式直接渲染，不展示模式文案） -->
       <div class="gk-item">
         <label class="gk-label">高考科目</label>
-        <div v-if="!form.gaokaoProvince || !form.gaokaoYear" class="gk-ph">请先选择省份和年份</div>
+        <div v-if="!form.gaokaoProvince" class="gk-ph">请先选择省份</div>
         <div v-else-if="modelLoading" class="gk-ph">正在获取科目配置…</div>
         <div v-else-if="!modelType" class="gk-ph gk-ph-warn">该省份暂未配置高考改革模式</div>
         <div v-else class="space-y-2">
@@ -660,6 +658,22 @@ async function onMockFill() {
 
 .gk-quick-card .gk-select {
   width: 100%;
+}
+
+/* 高考年份：固定不可选，只读展示复刻 el-select wrapper 外观（无下拉箭头） */
+.gk-quick-card .gk-year-readonly {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--neutral-border-strong) inset, 0 1px 2px rgba(15, 23, 42, 0.03);
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
 }
 
 /* 填报批次：放入 gk-row 栅格第 1 列 → 宽度与「高考省份」一致（上下对齐） */
