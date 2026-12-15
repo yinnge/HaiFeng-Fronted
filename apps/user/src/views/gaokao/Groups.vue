@@ -7,14 +7,17 @@ import { useSelectionStore } from '@/store/modules/selection'
 import {
   getGroupPage,
   getMajorPage,
+  getFavoriteGroups,
   checkGroupConstraint,
   type AdmissionGroupVO,
   type AdmissionMajorVO,
   type ConstraintCheckResult,
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
+import { addFavorite, removeFavorite, getFavoriteStatus } from '@/api/favorite'
 import { loadArchiveSmart } from '@/utils/gaokaoArchive'
 import { isLoggedIn } from '@haifeng/shared/utils/auth'
+import { confirmLogin } from '@/utils/loginGuide'
 import GroupRow from '@/components/gaokao/GroupRow.vue'
 import MajorRow from '@/components/gaokao/MajorRow.vue'
 import BriefInfoDrawer from '@/components/gaokao/BriefInfoDrawer.vue'
@@ -106,6 +109,75 @@ function selectAllSafety() {
 // 专业组列表
 const groups = ref<AdmissionGroupVO[]>([])
 const loading = ref(false)
+
+// ==================== 专业组收藏（targetType=admission_group） ====================
+const FAV_TARGET_TYPE = 'admission_group' as const
+/** 仅看收藏开关（临时态，不持久化）；收藏优先级高：开启后筛选失效，退出后筛选条件保留 */
+const favOnly = ref(false)
+/** 当前列表已收藏的 group id 集合（id 为自增整数，接口按 string 防精度） */
+const favIds = ref<Set<string>>(new Set())
+
+/** 未登录统一引导；返回 true 表示已登录可继续 */
+async function requireLogin(): Promise<boolean> {
+  if (isLoggedIn()) return true
+  userStore.setRedirectPath(router.currentRoute.value.fullPath)
+  if (await confirmLogin('收藏功能需登录后使用，请先登录')) {
+    router.push('/login')
+  }
+  return false
+}
+
+/** 回填当前页专业组的星标状态（/favorite/status 单次上限 100，PAGE_SIZE=200 需分两批） */
+async function refreshFavStatus(list: AdmissionGroupVO[]) {
+  if (!isLoggedIn() || !list.length) return
+  const ids = list.map(g => String(g.id)).slice(0, 200)
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const res = await getFavoriteStatus(FAV_TARGET_TYPE, ids.slice(i, i + 100))
+      const next = new Set(favIds.value)
+      for (const id of res.data.data || []) next.add(String(id))
+      favIds.value = next
+    } catch {
+      /* 收藏状态回填失败忽略，星标保持默认灰色 */
+    }
+  }
+}
+
+/** 星标点击：切换收藏/取消收藏；收藏视图内取消则从列表移除 */
+async function toggleFavorite(group: AdmissionGroupVO) {
+  if (!(await requireLogin())) return
+  const idStr = String(group.id)
+  const isFav = favIds.value.has(idStr)
+  try {
+    if (isFav) {
+      await removeFavorite(FAV_TARGET_TYPE, idStr)
+      const next = new Set(favIds.value)
+      next.delete(idStr)
+      favIds.value = next
+      ElMessage.success('已取消收藏')
+      if (favOnly.value) {
+        groups.value = groups.value.filter(g => String(g.id) !== idStr)
+        pagination.total = groups.value.length
+      }
+    } else {
+      await addFavorite(FAV_TARGET_TYPE, idStr)
+      favIds.value = new Set(favIds.value).add(idStr)
+      ElMessage.success('收藏成功')
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '收藏操作失败')
+  }
+}
+
+/**
+ * 「查看收藏」toggle：进入收藏视图调独立接口只展示收藏的专业组（筛选组件隐藏、条件保留），
+ * 退出回到常规查询（loadGroups 重新按 searchForm 加载）。
+ */
+async function toggleFavOnly() {
+  if (!favOnly.value && !(await requireLogin())) return
+  favOnly.value = !favOnly.value
+  await loadGroups(true)
+}
 
 // 展开的专业组 ID
 const expandedGroupId = ref<string | null>(null)
@@ -234,6 +306,18 @@ async function loadGroups(reset = true) {
   if (firstBatch) loading.value = true
   else loadingMore.value = true
   try {
+    // 收藏视图：收藏优先级高，忽略 searchForm 筛选与档位，调独立接口一次取全部收藏组
+    if (favOnly.value) {
+      const res = await getFavoriteGroups({ ...guestArchiveParams.value })
+      groups.value = res.data.data || []
+      pagination.total = groups.value.length
+      // 收藏视图的组天然都是已收藏，回填星标
+      const next = new Set(favIds.value)
+      for (const g of groups.value) next.add(String(g.id))
+      favIds.value = next
+      return
+    }
+
     const active = safetyLevelOptions.find(o => o.short === activeSafetyShort.value)
     const res = await getGroupPage({
       batch: archive.value.batch,
@@ -255,6 +339,8 @@ async function loadGroups(reset = true) {
     pagination.total = data.total ?? 0
     // 只检查本批新增的组，避免每加载一批就把全部历史组重查一遍（请求数随滚动指数膨胀）
     checkConstraintsForGroups(newRecords)
+    // 回填本批星标状态（登录用户才查，分批 100 个）
+    refreshFavStatus(newRecords)
   } catch (e: any) {
     const msg = e?.message || '加载专业组失败'
     // 档案缺失（1010）：提示一次 + 直接打开档案弹窗，避免每次查询都弹提示
@@ -271,7 +357,7 @@ async function loadGroups(reset = true) {
 
 // 触底加载下一批：由 IntersectionObserver 哨兵触发，加状态锁防止重复/并发加载
 async function loadMoreGroups() {
-  if (loading.value || loadingMore.value || !hasMore.value) return
+  if (favOnly.value || loading.value || loadingMore.value || !hasMore.value) return
   pagination.page += 1
   await loadGroups(false)
 }
@@ -530,9 +616,9 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 搜索栏 -->
+      <!-- 搜索栏：收藏视图下隐藏筛选条件（条件值保留在 searchForm，退出即恢复） -->
       <div class="hf-filter-panel rounded-2xl p-6 mb-6">
-        <div class="flex items-end gap-4 flex-wrap">
+        <div v-if="!favOnly" class="flex items-end gap-4 flex-wrap">
           <div class="flex-1 min-w-[140px] max-w-[220px]">
             <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">院校名称</label>
             <div class="relative">
@@ -606,11 +692,24 @@ onUnmounted(() => {
             </svg>
             共 <span class="font-semibold text-gray-700 mx-1">{{ pagination.total }}</span> 个专业组
           </span>
+          <!-- 查看收藏 / 退出收藏：始终可见，收藏视图下筛选条件隐藏但保留，退出即恢复 -->
+          <button
+            class="ml-auto shrink-0 rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-1.5 transition-all border"
+            :class="favOnly
+              ? 'bg-amber-50 text-amber-600 border-amber-300 hover:bg-amber-100'
+              : 'bg-white text-gray-600 border-surface-border hover:border-amber-300 hover:text-amber-600'"
+            @click="toggleFavOnly"
+          >
+            <svg class="w-4 h-4" :fill="favOnly ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+            </svg>
+            {{ favOnly ? '退出收藏' : '查看收藏' }}
+          </button>
         </div>
       </div>
 
-      <!-- 安全系数档位筛选：彩色小球 + 简称 + 四字描述的档位卡片 -->
-      <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6" role="group" aria-label="安全系数档位筛选">
+      <!-- 安全系数档位筛选：彩色小球 + 简称 + 四字描述的档位卡片；收藏视图下隐藏 -->
+      <div v-if="!favOnly" class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6" role="group" aria-label="安全系数档位筛选">
         <!-- 全部：点击清除档位筛选，回到查询全部 -->
         <button
           type="button"
@@ -683,8 +782,8 @@ onUnmounted(() => {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <h3 class="text-lg font-semibold text-gray-700 mb-2">暂无专业组数据</h3>
-        <p class="text-sm text-gray-500">请调整筛选条件或检查档案信息</p>
+        <h3 class="text-lg font-semibold text-gray-700 mb-2">{{ favOnly ? '暂无收藏的专业组' : '暂无专业组数据' }}</h3>
+        <p class="text-sm text-gray-500">{{ favOnly ? '点击专业组卡片右侧的星标即可收藏' : '请调整筛选条件或检查档案信息' }}</p>
       </div>
 
       <div v-else class="space-y-4">
@@ -695,9 +794,11 @@ onUnmounted(() => {
               :is-expanded="expandedGroupId === group.id"
               :conflicts="groupConflicts.get(group.id) || null"
               :is-masked="group.masked"
+              :favorited="favIds.has(String(group.id))"
               @toggle-expand="toggleExpand(group.id)"
               @click-university="openUniversityDrawer"
               @click-city="openCityDrawer"
+              @toggle-favorite="toggleFavorite(group)"
             />
 
             <Transition name="slide">

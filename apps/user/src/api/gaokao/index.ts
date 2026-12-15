@@ -243,6 +243,13 @@ export const getGroupPage = (params: {
   size?: number
 } & GuestArchiveParams) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params })
 
+/**
+ * 我的收藏专业组：后端按当前登录用户查收藏表并复用档案计算安全系数，按收藏时间倒序。
+ * 无需 batch/筛选条件；需登录（收藏视图切换用）。
+ */
+export const getFavoriteGroups = (params: GuestArchiveParams) =>
+  request.get<R<AdmissionGroupVO[]>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
+
 export const getMajorPage = (params: {
   groupId: string
   majorName?: string
