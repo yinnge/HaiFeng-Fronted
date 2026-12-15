@@ -50,6 +50,22 @@ export interface AdmissionGroupVO {
   universityName: string
   /** 院校 logo；null 或图片加载失败时前端回退为校名首字 */
   universityImageUrl?: string | null
+  // ===== 按 universityId 从院校主表补齐的院校属性，供按院校条件筛选专业组（后续接入） =====
+  /** 省份（DB 裸值，如 北京 / 广西） */
+  provinceName?: string | null
+  /** 院校类别（单值，如 综合 / 理工） */
+  category?: string | null
+  /** 院校性质（公办 / 民办 / 中外合作） */
+  nature?: string | null
+  /** 推免率（百分比） */
+  recommendationRate?: number | null
+  hasDoctorate?: boolean | null
+  hasMaster?: boolean | null
+  /** 隶属部门 */
+  department?: string | null
+  tags?: string[] | null
+  /** 知名联盟（可多值） */
+  famousUnion?: string[] | null
   cityName: string
   enrollmentCode: string
   groupCode: string
