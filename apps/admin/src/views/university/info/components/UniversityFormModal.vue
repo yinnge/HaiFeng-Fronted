@@ -47,7 +47,7 @@ const formData = reactive<UniversityFormData>({
   category: '', majorCount: 0, educationLevel: '', nature: '',
   recommendationRate: undefined, recommendationYear: undefined,
   hasDoctorate: false, hasMaster: false, department: '',
-  tags: [], famousUnion: '', imageUrl: '', introduction: '', sortOrder: 0,
+  tags: [], famousUnion: [], imageUrl: '', introduction: '', sortOrder: 0,
 })
 
 const detailFormData = reactive<UniversityDetailFormData>({
@@ -86,7 +86,7 @@ watch(
           recommendationYear: form.recommendationYear ?? undefined,
           hasDoctorate: form.hasDoctorate ?? false, hasMaster: form.hasMaster ?? false,
           department: form.department || '', tags: form.tags || [],
-          famousUnion: form.famousUnion || '', imageUrl: form.imageUrl || '',
+          famousUnion: form.famousUnion || [], imageUrl: form.imageUrl || '',
           introduction: form.introduction || '', sortOrder: form.sortOrder ?? undefined,
         })
         if (detail) {
@@ -107,7 +107,7 @@ watch(
           category: '', majorCount: 0, educationLevel: '', nature: '',
           recommendationRate: undefined, recommendationYear: undefined,
           hasDoctorate: false, hasMaster: false, department: '',
-          tags: [], famousUnion: '', imageUrl: '', introduction: '', sortOrder: 0,
+          tags: [], famousUnion: [], imageUrl: '', introduction: '', sortOrder: 0,
         })
         Object.assign(detailFormData, {
           address: '', admissionPhone: '', website: '',
@@ -246,7 +246,9 @@ const dialogTitle = () => (props.mode === 'add' ? '新增院校' : '修改院校
               </el-select>
             </el-form-item>
             <el-form-item label="知名联盟">
-              <el-input v-model="formData.famousUnion" placeholder="如：C9、华东五校" maxlength="50" />
+              <el-select v-model="formData.famousUnion" multiple filterable allow-create default-first-option collapse-tags collapse-tags-tooltip placeholder="选择或输入自定义联盟，可多选" style="width:100%">
+                <el-option v-for="u in ['C9','E9','华东五校','中坚九校','国防七子','两电一邮','建筑老八校']" :key="u" :label="u" :value="u" />
+              </el-select>
             </el-form-item>
             <el-form-item label="排序权重">
               <div class="sort-order-row">

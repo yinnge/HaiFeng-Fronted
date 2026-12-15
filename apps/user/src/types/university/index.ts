@@ -74,7 +74,7 @@ export interface UniversityDetailVO {
   hasMaster: boolean
   department: string
   tags: string[]
-  famousUnion: string
+  famousUnion: string[]
   imageUrl?: string
 }
 
