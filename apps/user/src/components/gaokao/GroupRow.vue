@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRechargeDialog } from '@/composables/useRechargeDialog'
-import type { AdmissionGroupVO, ConstraintCheckResult } from '@/api/gaokao'
+import type { AdmissionGroupVO } from '@/api/gaokao'
 
 const recharge = useRechargeDialog()
 
 const props = defineProps<{
   group: AdmissionGroupVO
   isExpanded: boolean
-  conflicts: ConstraintCheckResult | null
   isMasked: boolean
+  /** 是否已收藏（列表页星标状态） */
+  favorited?: boolean
 }>()
 
 defineEmits<{
   toggleExpand: []
   clickUniversity: [name: string]
   clickCity: [name: string]
+  toggleFavorite: []
 }>()
 
 const safetyColorMap: Record<string, string> = {
@@ -38,14 +40,18 @@ const safetyGradientMap: Record<string, string> = {
   '缺': 'from-slate-400 to-slate-500',
 }
 
+// 院校 logo：URL 为空或图片加载失败时回退到校名首字（与 BriefInfoDrawer / 院校列表一致）
+const logoError = ref(false)
+const logoUrl = computed(() => props.group.universityImageUrl?.trim() || '')
+const logoText = computed(() => props.group.universityName?.slice(0, 1) || '校')
+watch(logoUrl, () => { logoError.value = false })
+
 const safetyBallColor = computed(() => safetyColorMap[props.group.levelShort] || '#94a3b8')
 const safetyGradient = computed(() => safetyGradientMap[props.group.levelShort] || 'from-gray-400 to-gray-500')
 /** 数据不足时 safetyLevel 为 null，不能再按数字渲染（否则会显示 0%） */
 const safetyPercent = computed(() =>
   props.group.safetyLevel == null ? null : Math.round(props.group.safetyLevel * 100)
 )
-const hasHardConflict = computed(() => props.conflicts && !props.conflicts.isPass)
-const hasSoftConflict = computed(() => props.conflicts && props.conflicts.isPass && props.conflicts.softConflicts.length > 0)
 
 /** 选科类型组合文案：必选1 → 必选【科目】；必选2/3 → 【A】和【B】(和【C】)必选；2选1/3选1 → 【A】和【B】(和【C】)选一；不限 → 不限 */
 const requirementText = computed(() => {
@@ -75,8 +81,6 @@ const requirementText = computed(() => {
 const cardClass = computed(() => {
   const base = 'group relative rounded-2xl border transition-all duration-300 ease-out'
   if (props.isMasked) return `${base} opacity-60`
-  if (hasHardConflict.value) return `${base} border-red-200/70 bg-red-50/50 shadow-hf hover:shadow-hf-hover`
-  if (hasSoftConflict.value) return `${base} border-amber-200/70 bg-amber-50/50 shadow-hf hover:shadow-hf-hover`
   return `${base} border-surface-border bg-white shadow-hf hover:shadow-hf-hover hover:border-sem-blue/25`
 })
 </script>
@@ -102,6 +106,24 @@ const cardClass = computed(() => {
 
       <div class="flex-1 min-w-0 p-5">
         <div class="flex items-center gap-3 flex-wrap">
+          <!-- 院校 logo：null/加载失败 → 校名首字 -->
+          <div
+            v-if="logoUrl && !logoError"
+            class="w-10 h-10 shrink-0 rounded-xl bg-white border border-surface-border overflow-hidden flex items-center justify-center"
+          >
+            <img
+              :src="logoUrl"
+              :alt="group.universityName"
+              class="w-full h-full object-contain"
+              @error="logoError = true"
+            />
+          </div>
+          <div
+            v-else
+            class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-brand-orange/15 to-sem-blue/10 border border-brand-orange/20 flex items-center justify-center text-base font-bold text-brand-orange"
+          >
+            {{ logoText }}
+          </div>
           <span
             class="text-lg font-bold text-gray-800 truncate cursor-pointer transition-colors duration-200 hover:text-sem-blue hover:underline underline-offset-2"
             @click.stop="$emit('clickUniversity', group.universityName)"
@@ -141,29 +163,6 @@ const cardClass = computed(() => {
         </div>
 
         <p class="mt-3 text-sm text-gray-500 leading-relaxed break-words">{{ group.description }}</p>
-
-        <div v-if="hasHardConflict" class="mt-3 text-sm text-red-600 bg-red-50 rounded-xl p-3 border border-red-100">
-          <div class="flex items-center mb-1.5">
-            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span class="font-semibold">不可报考</span>
-          </div>
-          <span v-for="(c, i) in conflicts!.hardConflicts" :key="c.code" class="text-xs">
-            {{ i > 0 ? '、' : '' }}{{ c.name }}
-          </span>
-        </div>
-        <div v-else-if="hasSoftConflict" class="mt-3 text-sm text-amber-600 bg-amber-50 rounded-xl p-3 border border-amber-100">
-          <div class="flex items-center mb-1.5">
-            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <span class="font-semibold">建议谨慎</span>
-          </div>
-          <span v-for="(c, i) in conflicts!.softConflicts" :key="c.code" class="text-xs">
-            {{ i > 0 ? '、' : '' }}{{ c.name }}
-          </span>
-        </div>
       </div>
 
       <div class="w-[32rem] shrink-0 border-l border-surface-border p-4 bg-slate-50/60">
@@ -198,6 +197,27 @@ const cardClass = computed(() => {
       </div>
 
       <div class="w-20 shrink-0 flex flex-col items-center justify-center gap-2 border-l border-surface-border p-3">
+        <!-- 收藏星标：默认灰色空心 / 已收藏黄色实心 -->
+        <button
+          type="button"
+          class="w-full flex flex-col items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl transition-all duration-200 text-sm font-medium border"
+          :class="favorited
+            ? 'bg-amber-50 text-amber-500 border-amber-200 hover:bg-amber-100'
+            : 'text-gray-400 hover:bg-amber-50 hover:text-amber-500 hover:border-amber-200 border-transparent'"
+          :aria-label="favorited ? '取消收藏' : '收藏专业组'"
+          :title="favorited ? '取消收藏' : '收藏专业组'"
+          @click.stop="$emit('toggleFavorite')"
+        >
+          <svg
+            class="w-5 h-5 transition-transform duration-200 hover:scale-110"
+            :class="favorited ? 'scale-110' : ''"
+            :fill="favorited ? 'currentColor' : 'none'"
+            stroke="currentColor" viewBox="0 0 24 24"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+          </svg>
+          <span class="text-xs">{{ favorited ? '已藏' : '收藏' }}</span>
+        </button>
         <button
           class="w-full flex flex-col items-center justify-center gap-1.5 px-3 py-3 rounded-xl transition-all duration-200 text-sm font-medium"
           :class="isExpanded

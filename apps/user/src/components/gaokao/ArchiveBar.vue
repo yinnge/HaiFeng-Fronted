@@ -17,6 +17,7 @@ import ProvincePicker from './ProvincePicker.vue'
 import ArchiveDialog from './ArchiveDialog.vue'
 import { useAutoHideHeader } from '@/composables/useAutoHideHeader'
 import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
+import { FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
 
 // ===== 中部页面目录 =====
 interface BarNavItem {
@@ -171,7 +172,7 @@ async function onProvinceChange(val: string) {
   const merged = {
     ...(prev || {}),
     gaokaoProvince: val,
-    gaokaoYear: prev?.gaokaoYear || new Date().getFullYear(),
+    gaokaoYear: FIXED_GAOKAO_YEAR,
   } as GaokaoArchiveVO
   displayForm.value = merged
   emit('archive-change', merged)
@@ -202,13 +203,13 @@ async function loadArchive() {
     const { archive } = await loadArchiveSmart()
     displayForm.value = archive || {
       gaokaoProvince: FIXED_PROVINCE,
-      gaokaoYear: new Date().getFullYear(),
+      gaokaoYear: FIXED_GAOKAO_YEAR,
     } as GaokaoArchiveVO
     // 省份全端固定：即使后端/本地档案带历史省份，展示也强制山西
     displayForm.value.gaokaoProvince = FIXED_PROVINCE
     emit('archive-change', displayForm.value)
   } catch {
-    displayForm.value = { gaokaoProvince: FIXED_PROVINCE, gaokaoYear: new Date().getFullYear() } as GaokaoArchiveVO
+    displayForm.value = { gaokaoProvince: FIXED_PROVINCE, gaokaoYear: FIXED_GAOKAO_YEAR } as GaokaoArchiveVO
     emit('archive-change', displayForm.value)
   }
 }

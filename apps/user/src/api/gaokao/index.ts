@@ -15,18 +15,6 @@ export interface ConstraintItem {
   severity: 'HARD' | 'SOFT'
 }
 
-export interface ConstraintConflict {
-  code: string
-  name: string
-  description: string
-}
-
-export interface ConstraintCheckResult {
-  isPass: boolean
-  hardConflicts: ConstraintConflict[]
-  softConflicts: ConstraintConflict[]
-}
-
 // ========== 录取查询相关类型 ==========
 
 export interface YearScoreVO {
@@ -48,6 +36,24 @@ export interface AdmissionGroupVO {
   levelShort: string
   safetyDescription: string
   universityName: string
+  /** 院校 logo；null 或图片加载失败时前端回退为校名首字 */
+  universityImageUrl?: string | null
+  // ===== 按 universityId 从院校主表补齐的院校属性，供按院校条件筛选专业组（后续接入） =====
+  /** 省份（DB 裸值，如 北京 / 广西） */
+  provinceName?: string | null
+  /** 院校类别（单值，如 综合 / 理工） */
+  category?: string | null
+  /** 院校性质（公办 / 民办 / 中外合作） */
+  nature?: string | null
+  /** 推免率（百分比） */
+  recommendationRate?: number | null
+  hasDoctorate?: boolean | null
+  hasMaster?: boolean | null
+  /** 隶属部门 */
+  department?: string | null
+  tags?: string[] | null
+  /** 知名联盟（可多值） */
+  famousUnion?: string[] | null
   cityName: string
   enrollmentCode: string
   groupCode: string
@@ -192,9 +198,6 @@ export const matchConstraints = () =>
 export const getConstraintDetails = (codes: string[]) =>
   request.post<R<{ constraints: ConstraintItem[] }>>(`${CONSTRAINT_PREFIX}/details`, { codes })
 
-export const checkGroupConstraint = (groupId: string) =>
-  request.post<R<ConstraintCheckResult>>(`${CONSTRAINT_PREFIX}/check-group`, { groupId })
-
 // ========== 录取查询接口 ==========
 
 /**
@@ -212,26 +215,46 @@ export interface GuestArchiveParams {
   batchLineScore?: number
 }
 
-export const getGroupPage = (params: {
-  batch: string
-  universityName?: string
-  cityName?: string
-  groupName?: string
-  enrollmentCode?: string
-  subjectFilter?: boolean
-  minSafetyLevel?: number
-  maxSafetyLevel?: number
-  page?: number
-  size?: number
-} & GuestArchiveParams) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params })
+export const getGroupPage = (
+  params: {
+    batch: string
+    universityName?: string
+    cityName?: string
+    groupName?: string
+    enrollmentCode?: string
+    subjectFilter?: boolean
+    minSafetyLevel?: number
+    maxSafetyLevel?: number
+    page?: number
+    size?: number
+  } & GuestArchiveParams,
+  signal?: AbortSignal
+) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params, signal })
 
-export const getMajorPage = (params: {
-  groupId: string
-  majorName?: string
-  majorCode?: string
-  page?: number
-  size?: number
-} & GuestArchiveParams) => request.get<R<PageResult<AdmissionMajorVO>>>(`${ADMISSION_PREFIX}/major/page`, { params })
+/**
+ * 我的收藏专业组：后端按当前登录用户查收藏表并复用档案计算安全系数，按收藏时间倒序。
+ * 无需 batch/筛选条件；需登录（收藏视图切换用）。
+ */
+/** 我的收藏专业组返回体：groups=仍有效的组，invalidIds=后台已下架/删除的收藏 id */
+export interface FavoriteGroupsVO {
+  groups: AdmissionGroupVO[]
+  /** 失效收藏的 targetId（json-bigint 下 Long 解析为 string） */
+  invalidIds: string[]
+}
+
+export const getFavoriteGroups = (params: GuestArchiveParams) =>
+  request.get<R<FavoriteGroupsVO>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
+
+export const getMajorPage = (
+  params: {
+    groupId: string
+    majorName?: string
+    majorCode?: string
+    page?: number
+    size?: number
+  } & GuestArchiveParams,
+  signal?: AbortSignal
+) => request.get<R<PageResult<AdmissionMajorVO>>>(`${ADMISSION_PREFIX}/major/page`, { params, signal })
 
 // 批量校验专业组是否仍存在于目录，返回仍有效的组 id 列表（已删除/禁用的不会返回）
 export const checkGroupsExist = (ids: string[]) =>

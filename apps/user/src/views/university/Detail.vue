@@ -781,7 +781,7 @@ const rankingMeta: Record<string, { name: string; abbr: string; short: string }>
                       <div class="flex items-center gap-2">
                         <span class="dot-gray shrink-0" />
                         <span class="text-gray-400 w-20 shrink-0">所属联盟</span>
-                        <span class="text-gray-700 font-medium">{{ detail.famousUnion || '-' }}</span>
+                        <span class="text-gray-700 font-medium">{{ detail.famousUnion?.length ? detail.famousUnion.join('、') : '-' }}</span>
                       </div>
                       <div class="flex items-center gap-2">
                         <span class="dot-brand shrink-0" />

@@ -37,7 +37,8 @@ export interface UniversityDetailVO {
   hasMaster: boolean
   department: string
   tags: string[]
-  famousUnion: string
+  /** 知名联盟数组（可多值） */
+  famousUnion: string[]
   imageUrl: string
   introduction: string
   sortOrder: number
@@ -82,7 +83,8 @@ export interface UniversityAddDTO {
   hasMaster?: boolean
   department?: string
   tags?: string[]
-  famousUnion?: string
+  /** 知名联盟数组（可多值） */
+  famousUnion?: string[]
   imageUrl?: string
   introduction?: string
   sortOrder?: number

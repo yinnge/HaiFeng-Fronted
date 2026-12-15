@@ -19,6 +19,7 @@ import {
 import { saveArchiveSmart } from '@/utils/gaokaoArchive'
 import ProvincePicker from './ProvincePicker.vue'
 import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
+import { FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
 import bgImg from '@/assets/img_1.png'
 
 // 弹窗背景：顶部铺插画（img_1.png，1672×941 横图，100% 宽约 360px 高），
@@ -52,7 +53,7 @@ const { provinceLocked } = useProvinceLock()
 
 // ===== 表单 =====
 const form = reactive<GaokaoArchiveForm>({
-  gaokaoYear: new Date().getFullYear(),
+  gaokaoYear: FIXED_GAOKAO_YEAR,
   gaokaoProvince: '',
   score: 0,
   rank: 0,
@@ -60,7 +61,7 @@ const form = reactive<GaokaoArchiveForm>({
   secondSubjectType: undefined,
   thirdSubjectType: undefined,
   batch: '',
-  batchDataYear: new Date().getFullYear(),
+  batchDataYear: FIXED_GAOKAO_YEAR,
   batchLineScore: 0,
 })
 
@@ -312,7 +313,7 @@ watch(
     if (init && init.gaokaoProvince) {
       restoringData = init
       Object.assign(form, {
-        gaokaoYear: init.gaokaoYear || new Date().getFullYear(),
+        gaokaoYear: FIXED_GAOKAO_YEAR,
         gaokaoProvince: FIXED_PROVINCE,
         score: init.score || 0,
         rank: init.rank || 0,
@@ -320,7 +321,7 @@ watch(
         secondSubjectType: undefined,
         thirdSubjectType: undefined,
         batch: init.batch || '',
-        batchDataYear: init.batchDataYear || init.gaokaoYear || new Date().getFullYear(),
+        batchDataYear: init.batchDataYear || FIXED_GAOKAO_YEAR,
         batchLineScore: init.batchLineScore || 0,
         scorePhysics: init.scorePhysics,
         scoreChemistry: init.scoreChemistry,
@@ -332,9 +333,7 @@ watch(
     } else {
       restoringData = null
       Object.assign(form, {
-        gaokaoYear: yearOptions.value.length
-          ? yearOptions.value[yearOptions.value.length - 1]
-          : new Date().getFullYear(),
+        gaokaoYear: FIXED_GAOKAO_YEAR,
         gaokaoProvince: FIXED_PROVINCE,
         score: 0,
         rank: 0,
@@ -342,7 +341,7 @@ watch(
         secondSubjectType: undefined,
         thirdSubjectType: undefined,
         batch: '',
-        batchDataYear: new Date().getFullYear(),
+        batchDataYear: FIXED_GAOKAO_YEAR,
         batchLineScore: 0,
         scorePhysics: undefined,
         scoreChemistry: undefined,
@@ -362,7 +361,6 @@ watch(
 // ===== 校验 + 保存 =====
 function validate(): boolean {
   if (!form.gaokaoProvince) { ElMessage.warning('请选择高考省份'); return false }
-  if (!form.gaokaoYear) { ElMessage.warning('请选择高考年份'); return false }
   if (!form.score || form.score <= 0 || form.score > 750) { ElMessage.warning('请填写正确的高考总分'); return false }
   if (!form.subjectType) { ElMessage.warning('请选择科目'); return false }
   if (!form.rank || form.rank <= 0) { ElMessage.warning('请填写正确的位次'); return false }
@@ -466,15 +464,7 @@ onMounted(() => {
             </svg>
             高考年份
           </label>
-          <el-select v-model="form.gaokaoYear" placeholder="选择年份" class="form-select" popper-class="gk-select-popper">
-            <template #prefix>
-              <svg class="ctl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-            </template>
-            <el-option v-for="y in yearOptions" :key="y" :label="`${y}年`" :value="y" />
-          </el-select>
+          <div class="form-select year-readonly">{{ form.gaokaoYear }}年</div>
         </div>
       </div>
 
@@ -487,7 +477,7 @@ onMounted(() => {
           </svg>
           高考科目
         </label>
-        <div v-if="!form.gaokaoProvince || !form.gaokaoYear" class="subject-placeholder">请先选择省份和年份</div>
+        <div v-if="!form.gaokaoProvince" class="subject-placeholder">请先选择省份</div>
         <div v-else-if="modelLoading" class="subject-placeholder">正在获取科目配置…</div>
         <div v-else-if="!modelType" class="subject-placeholder subject-placeholder-warn">
           该省份暂未配置高考改革模式，无法选择科目
@@ -1126,5 +1116,22 @@ onMounted(() => {
 .archive-dialog .el-input-number.is-disabled .el-input__wrapper {
   background: #f8fafc;
   box-shadow: 0 0 0 1px var(--neutral-border) inset;
+}
+
+/* 高考年份：全端固定不可选，置灰只读（灰底灰字 + 无下拉箭头，明确表达固定值而非“暂时禁用”） */
+.archive-dialog .year-readonly {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #f1f5f9;
+  box-shadow: 0 0 0 1px var(--neutral-border) inset;
+  font-size: 16px;
+  font-weight: 500;
+  color: #94a3b8;
+  cursor: default;
 }
 </style>

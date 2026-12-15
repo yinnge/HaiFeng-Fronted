@@ -16,6 +16,7 @@ import {
 } from '@/api/gaokao'
 import { saveArchiveSmart } from '@/utils/gaokaoArchive'
 import { FIXED_PROVINCE } from '@/composables/useProvinceLock'
+import { FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
 
 const ALL_SUBJECT_FIELDS = [
   { name: '物理', field: 'scorePhysics' },
@@ -45,7 +46,7 @@ function buildLocalYears(): number[] {
 
 function defaultForm(): GaokaoArchiveForm {
   return {
-    gaokaoYear: new Date().getFullYear(),
+    gaokaoYear: FIXED_GAOKAO_YEAR,
     gaokaoProvince: FIXED_PROVINCE,
     score: 0,
     rank: 0,
@@ -53,7 +54,7 @@ function defaultForm(): GaokaoArchiveForm {
     secondSubjectType: undefined,
     thirdSubjectType: undefined,
     batch: '',
-    batchDataYear: new Date().getFullYear(),
+    batchDataYear: FIXED_GAOKAO_YEAR,
     batchLineScore: 0,
   }
 }
@@ -273,10 +274,6 @@ export function useArchiveForm() {
       ElMessage.warning('请选择高考省份')
       return false
     }
-    if (!form.gaokaoYear) {
-      ElMessage.warning('请选择高考年份')
-      return false
-    }
     if (!form.score || form.score <= 0 || form.score > 750) {
       ElMessage.warning('请填写正确的高考总分')
       return false
@@ -339,7 +336,7 @@ export function useArchiveForm() {
     restoring.value = true
     if (archive && archive.gaokaoProvince) {
       Object.assign(form, {
-        gaokaoYear: archive.gaokaoYear || new Date().getFullYear(),
+        gaokaoYear: FIXED_GAOKAO_YEAR,
         gaokaoProvince: FIXED_PROVINCE,
         score: archive.score || 0,
         rank: archive.rank || 0,
@@ -347,7 +344,7 @@ export function useArchiveForm() {
         secondSubjectType: undefined,
         thirdSubjectType: undefined,
         batch: archive.batch || '',
-        batchDataYear: archive.batchDataYear || archive.gaokaoYear || new Date().getFullYear(),
+        batchDataYear: archive.batchDataYear || FIXED_GAOKAO_YEAR,
         batchLineScore: archive.batchLineScore || 0,
         scorePhysics: archive.scorePhysics,
         scoreChemistry: archive.scoreChemistry,
@@ -358,9 +355,7 @@ export function useArchiveForm() {
       })
     } else {
       Object.assign(form, {
-        gaokaoYear: yearOptions.value.length
-          ? yearOptions.value[yearOptions.value.length - 1]
-          : new Date().getFullYear(),
+        gaokaoYear: FIXED_GAOKAO_YEAR,
         gaokaoProvince: FIXED_PROVINCE,
         score: 0,
         rank: 0,
@@ -368,7 +363,7 @@ export function useArchiveForm() {
         secondSubjectType: undefined,
         thirdSubjectType: undefined,
         batch: '',
-        batchDataYear: new Date().getFullYear(),
+        batchDataYear: FIXED_GAOKAO_YEAR,
         batchLineScore: 0,
         scorePhysics: undefined,
         scoreChemistry: undefined,

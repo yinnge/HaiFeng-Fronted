@@ -7,14 +7,15 @@ import { useSelectionStore } from '@/store/modules/selection'
 import {
   getGroupPage,
   getMajorPage,
-  checkGroupConstraint,
+  getFavoriteGroups,
   type AdmissionGroupVO,
   type AdmissionMajorVO,
-  type ConstraintCheckResult,
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
+import { addFavorite, removeFavorite, getFavoriteStatus } from '@/api/favorite'
 import { loadArchiveSmart } from '@/utils/gaokaoArchive'
 import { isLoggedIn } from '@haifeng/shared/utils/auth'
+import { confirmLogin } from '@/utils/loginGuide'
 import GroupRow from '@/components/gaokao/GroupRow.vue'
 import MajorRow from '@/components/gaokao/MajorRow.vue'
 import BriefInfoDrawer from '@/components/gaokao/BriefInfoDrawer.vue'
@@ -64,8 +65,9 @@ const searchForm = reactive({
   subjectFilter: true,
 })
 
-// 无限滚动分批加载：每批拉取的条数（后端 size 上限已放宽到 300）
-const PAGE_SIZE = 200
+// 无限滚动分批加载：每批拉取的条数（后端 size 上限 300）
+// 20 条 ≈ 首屏可视区域，翻页更快、单次请求算的安全系数也少一个数量级
+const PAGE_SIZE = 20
 // pagination 仅记录加载进度：page = 已加载批次数，total = 后端返回的匹配总数
 const pagination = reactive({
   page: 1,
@@ -90,8 +92,16 @@ const safetyLevelOptions = [
 ]
 const activeSafetyShort = ref<string | null>(null)
 
+// 点击档位：再次点击同一档取消筛选，回到"全部"
 function toggleSafetyLevel(opt: (typeof safetyLevelOptions)[number]) {
   activeSafetyShort.value = activeSafetyShort.value === opt.short ? null : opt.short
+  handleSearch()
+}
+
+// 「全部」：清除档位筛选，查询全部专业组
+function selectAllSafety() {
+  if (activeSafetyShort.value === null) return
+  activeSafetyShort.value = null
   handleSearch()
 }
 
@@ -99,13 +109,102 @@ function toggleSafetyLevel(opt: (typeof safetyLevelOptions)[number]) {
 const groups = ref<AdmissionGroupVO[]>([])
 const loading = ref(false)
 
+// ==================== 专业组收藏（targetType=admission_group） ====================
+const FAV_TARGET_TYPE = 'admission_group' as const
+/** 仅看收藏开关（临时态，不持久化）；收藏优先级高：开启后筛选失效，退出后筛选条件保留 */
+const favOnly = ref(false)
+/** 当前列表已收藏的 group id 集合（id 为自增整数，接口按 string 防精度） */
+const favIds = ref<Set<string>>(new Set())
+/** 已下架/删除的收藏 id：组已查不到但收藏记录仍在，提示用户一键清理 */
+const invalidFavIds = ref<string[]>([])
+const clearingInvalid = ref(false)
+
+/** 未登录统一引导；返回 true 表示已登录可继续 */
+async function requireLogin(): Promise<boolean> {
+  if (isLoggedIn()) return true
+  userStore.setRedirectPath(router.currentRoute.value.fullPath)
+  if (await confirmLogin('收藏功能需登录后使用，请先登录')) {
+    router.push('/login')
+  }
+  return false
+}
+
+/** 回填当前页专业组的星标状态（/favorite/status 单次上限 100，按 100 分批兜底） */
+async function refreshFavStatus(list: AdmissionGroupVO[]) {
+  if (!isLoggedIn() || !list.length) return
+  const ids = list.map(g => String(g.id))
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const res = await getFavoriteStatus(FAV_TARGET_TYPE, ids.slice(i, i + 100))
+      const next = new Set(favIds.value)
+      for (const id of res.data.data || []) next.add(String(id))
+      favIds.value = next
+    } catch {
+      /* 收藏状态回填失败忽略，星标保持默认灰色 */
+    }
+  }
+}
+
+/** 星标点击：切换收藏/取消收藏；收藏视图内取消则从列表移除 */
+async function toggleFavorite(group: AdmissionGroupVO) {
+  if (!(await requireLogin())) return
+  const idStr = String(group.id)
+  const isFav = favIds.value.has(idStr)
+  try {
+    if (isFav) {
+      await removeFavorite(FAV_TARGET_TYPE, idStr)
+      const next = new Set(favIds.value)
+      next.delete(idStr)
+      favIds.value = next
+      ElMessage.success('已取消收藏')
+      if (favOnly.value) {
+        groups.value = groups.value.filter(g => String(g.id) !== idStr)
+        pagination.total = groups.value.length
+      }
+    } else {
+      await addFavorite(FAV_TARGET_TYPE, idStr)
+      favIds.value = new Set(favIds.value).add(idStr)
+      ElMessage.success('收藏成功')
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '收藏操作失败')
+  }
+}
+
+/** 一键清理已下架/删除的失效收藏（逐条调幂等的取消收藏接口） */
+async function clearInvalidFavorites() {
+  const ids = [...invalidFavIds.value]
+  if (!ids.length || clearingInvalid.value) return
+  clearingInvalid.value = true
+  try {
+    await Promise.all(ids.map(id => removeFavorite(FAV_TARGET_TYPE, id)))
+    const next = new Set(favIds.value)
+    for (const id of ids) next.delete(id)
+    favIds.value = next
+    invalidFavIds.value = []
+    ElMessage.success(`已清理 ${ids.length} 个失效收藏`)
+  } catch (e: any) {
+    ElMessage.error(e?.message || '清理失败，请重试')
+  } finally {
+    clearingInvalid.value = false
+  }
+}
+
+/**
+ * 「查看收藏」toggle：进入收藏视图调独立接口只展示收藏的专业组（筛选组件隐藏、条件保留），
+ * 退出回到常规查询（loadGroups 重新按 searchForm 加载）。
+ */
+async function toggleFavOnly() {
+  if (!favOnly.value && !(await requireLogin())) return
+  favOnly.value = !favOnly.value
+  if (!favOnly.value) invalidFavIds.value = []
+  await loadGroups(true)
+}
+
 // 展开的专业组 ID
 const expandedGroupId = ref<string | null>(null)
 const majorLoading = ref(false)
 const majors = ref<AdmissionMajorVO[]>([])
-
-// 冲突检查结果
-const groupConflicts = ref<Map<string, ConstraintCheckResult>>(new Map())
 
 // 简要信息抽屉
 const drawerVisible = ref(false)
@@ -211,6 +310,13 @@ function promptArchiveOnce(msg: string) {
   archiveBarRef.value?.openDialog()
 }
 
+// 列表请求防竞态：每次发起新查询都取消上一笔，并用序号丢弃过期响应
+// （快速点档位/查询时，旧请求晚到会把新结果覆盖掉）
+let groupPageAbort: AbortController | null = null
+let groupPageSeq = 0
+let majorPageAbort: AbortController | null = null
+let majorPageSeq = 0
+
 // 加载专业组。reset=true 表示新一轮查询（搜索/切档/换档案），清空后从第一页重载；
 // reset=false 表示触底加载下一批，结果追加到现有列表。
 async function loadGroups(reset = true) {
@@ -218,36 +324,72 @@ async function loadGroups(reset = true) {
   if (reset) {
     pagination.page = 1
     groups.value = []
-    groupConflicts.value = new Map()
     expandedGroupId.value = null
     majors.value = []
   }
   const firstBatch = pagination.page === 1
   if (firstBatch) loading.value = true
   else loadingMore.value = true
+
+  // 取消上一笔列表请求，避免旧响应覆盖新结果
+  groupPageAbort?.abort()
+  const controller = new AbortController()
+  groupPageAbort = controller
+  const seq = ++groupPageSeq
+
   try {
+    // 收藏视图：收藏优先级高，忽略 searchForm 筛选与档位，调独立接口一次取全部收藏组
+    if (favOnly.value) {
+      const res = await getFavoriteGroups({ ...guestArchiveParams.value })
+      if (seq !== groupPageSeq) return
+      const data = res.data.data
+      groups.value = data?.groups || []
+      // 后台已下架/删除的组：记录仍在收藏表但查不到，提示用户一键清理
+      invalidFavIds.value = (data?.invalidIds || []).map(String)
+      pagination.total = groups.value.length
+      // 收藏视图的组天然都是已收藏，回填星标
+      const next = new Set(favIds.value)
+      for (const g of groups.value) next.add(String(g.id))
+      favIds.value = next
+      return
+    }
+
     const active = safetyLevelOptions.find(o => o.short === activeSafetyShort.value)
-    const res = await getGroupPage({
-      batch: archive.value.batch,
-      universityName: searchForm.universityName || undefined,
-      cityName: searchForm.cityName || undefined,
-      groupName: searchForm.groupName || undefined,
-      enrollmentCode: searchForm.enrollmentCode || undefined,
-      subjectFilter: searchForm.subjectFilter,
-      minSafetyLevel: active?.min,
-      maxSafetyLevel: active?.max,
-      page: pagination.page,
-      size: pagination.size,
-      ...guestArchiveParams.value,
-    })
+    const res = await getGroupPage(
+      {
+        batch: archive.value.batch,
+        universityName: searchForm.universityName || undefined,
+        cityName: searchForm.cityName || undefined,
+        groupName: searchForm.groupName || undefined,
+        enrollmentCode: searchForm.enrollmentCode || undefined,
+        subjectFilter: searchForm.subjectFilter,
+        minSafetyLevel: active?.min,
+        maxSafetyLevel: active?.max,
+        page: pagination.page,
+        size: pagination.size,
+        ...guestArchiveParams.value,
+      },
+      controller.signal
+    )
+    // 期间已有更新的查询发出，本批结果作废
+    if (seq !== groupPageSeq) return
     const data = res.data.data
     const newRecords = data.records || []
     // 追加而非替换：实现"一直往下滑"的连续浏览体验
     groups.value.push(...newRecords)
-    pagination.total = data.total ?? 0
-    // 只检查本批新增的组，避免每加载一批就把全部历史组重查一遍（请求数随滚动指数膨胀）
-    checkConstraintsForGroups(newRecords)
+    // 后端只在第一页统计总数（total = -1 表示本批未统计），后续页沿用首页拿到的 total
+    if (typeof data.total === 'number' && data.total >= 0) {
+      pagination.total = data.total
+    }
+    // 本批没有新数据说明已经到底，避免 total 过期导致触底无限重试
+    if (newRecords.length === 0) {
+      pagination.total = groups.value.length
+    }
+    // 回填本批星标状态（登录用户才查，分批 100 个）
+    refreshFavStatus(newRecords)
   } catch (e: any) {
+    // 被新一轮查询主动取消，静默丢弃
+    if (controller.signal.aborted || seq !== groupPageSeq) return
     const msg = e?.message || '加载专业组失败'
     // 档案缺失（1010）：提示一次 + 直接打开档案弹窗，避免每次查询都弹提示
     if (msg.includes('档案')) {
@@ -256,40 +398,28 @@ async function loadGroups(reset = true) {
       ElMessage.error(msg)
     }
   } finally {
-    loading.value = false
-    loadingMore.value = false
+    if (seq === groupPageSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
 // 触底加载下一批：由 IntersectionObserver 哨兵触发，加状态锁防止重复/并发加载
 async function loadMoreGroups() {
-  if (loading.value || loadingMore.value || !hasMore.value) return
+  if (favOnly.value || loading.value || loadingMore.value || !hasMore.value) return
   pagination.page += 1
   await loadGroups(false)
 }
 
-// 检查指定专业组的约束冲突（需登录接口，游客跳过避免 401 空打）。
-// 限制并发为 6，避免一批 200 个组瞬间打出上百个请求拖垮浏览器与后端。
-const CONSTRAINT_CHECK_CONCURRENCY = 6
-async function checkConstraintsForGroups(list: AdmissionGroupVO[]) {
-  if (!isLoggedIn() || list.length === 0) return
-  const targets = list.filter(g => !g.masked)
-  for (let i = 0; i < targets.length; i += CONSTRAINT_CHECK_CONCURRENCY) {
-    const batch = targets.slice(i, i + CONSTRAINT_CHECK_CONCURRENCY)
-    await Promise.all(batch.map(async (g) => {
-      try {
-        const res = await checkGroupConstraint(g.id)
-        groupConflicts.value.set(g.id, res.data.data)
-      } catch {
-        // 静默处理
-      }
-    }))
-  }
-}
-
-// 搜索 / 切档位：重置列表并从第一批重新加载
+// 搜索 / 切档位：重置列表并从第一批重新加载（120ms 去抖，避免连点重复请求）
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 function handleSearch() {
-  loadGroups(true)
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    searchTimer = null
+    loadGroups(true)
+  }, 120)
 }
 
 // 展开/收起专业组
@@ -301,18 +431,29 @@ async function toggleExpand(groupId: string) {
   }
   expandedGroupId.value = groupId
   majorLoading.value = true
+
+  majorPageAbort?.abort()
+  const controller = new AbortController()
+  majorPageAbort = controller
+  const seq = ++majorPageSeq
   try {
-    const res = await getMajorPage({
-      groupId,
-      page: 1,
-      size: 100,
-      ...guestArchiveParams.value,
-    })
+    const res = await getMajorPage(
+      {
+        groupId,
+        page: 1,
+        size: 100,
+        ...guestArchiveParams.value,
+      },
+      controller.signal
+    )
+    // 快速切换组时，旧组的明细不能覆盖新组
+    if (seq !== majorPageSeq || expandedGroupId.value !== groupId) return
     majors.value = res.data.data.records
   } catch (e: any) {
+    if (controller.signal.aborted || seq !== majorPageSeq) return
     ElMessage.error(e?.message || '加载专业明细失败')
   } finally {
-    majorLoading.value = false
+    if (seq === majorPageSeq) majorLoading.value = false
   }
 }
 
@@ -323,7 +464,7 @@ async function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMaj
     return
   }
   // 仅"添加"时校验档位推荐上限（取消勾选放行）
-  const isSelected = selectionStore.isMajorSelected(major.majorCode)
+  const isSelected = selectionStore.isMajorSelected(group.id, major.majorCode)
   // 数据不足：允许加入，但必须二次确认（取消勾选无需确认）
   if (!isSelected && major.levelShort === '缺') {
     try {
@@ -431,6 +572,16 @@ function openMajorDrawer(name: string) {
   drawerVisible.value = true
 }
 
+// ===== 回到顶部：滚动超过约一屏后显示，平滑滚回页首（尊重系统 reduced-motion）=====
+const showBackToTop = ref(false)
+function handleScroll() {
+  showBackToTop.value = window.scrollY > 320
+}
+function scrollToTop() {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+}
+
 onMounted(() => {
   // 每次进入页面，「仅选科匹配」默认开启（不论会员类型）
   searchForm.subjectFilter = true
@@ -444,6 +595,10 @@ onMounted(() => {
   loadMoreObserver = new IntersectionObserver((entries) => {
     if (entries.some(e => e.isIntersecting)) loadMoreGroups()
   }, { rootMargin: '200px' })
+
+  // 回到顶部按钮显隐：passive 监听滚动，进入页面先同步一次位置
+  window.addEventListener('scroll', handleScroll, { passive: true })
+  handleScroll()
 })
 
 // 哨兵元素挂载/卸载时重新绑定观察，确保只有"还有更多"时才触发
@@ -456,6 +611,14 @@ watch(loadMoreTarget, (el, oldEl) => {
 onUnmounted(() => {
   loadMoreObserver?.disconnect()
   loadMoreObserver = null
+  window.removeEventListener('scroll', handleScroll)
+  // 页面离开时取消在途请求，避免迟到响应写进已卸载的组件状态
+  groupPageAbort?.abort()
+  majorPageAbort?.abort()
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
 })
 </script>
 
@@ -484,7 +647,7 @@ onUnmounted(() => {
             修改档案
           </button>
           <button
-            class="btn-secondary px-4 py-2 text-sm flex items-center gap-1.5 border-sem-blue/30 text-sem-blue hover:border-sem-blue hover:bg-sem-blue-bg hover:shadow-[0_2px_8px_rgba(59,130,246,0.12)]"
+            class="btn-secondary px-4 py-2 text-sm flex items-center gap-1.5 border-brand-orange/30 text-[#c2410c] hover:border-brand-orange hover:bg-orange-50 hover:text-[#9a3412] hover:shadow-[0_2px_8px_rgba(249,115,22,0.12)]"
             @click="goAiHistory"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -507,45 +670,9 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 档位图例 + 已选统计 -->
-      <div class="rounded-2xl bg-white p-5 shadow-hf border border-surface-border mb-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700">冲稳保垫 · 志愿档位</h3>
-          <span class="text-xs text-gray-400">
-            已选 <span class="font-semibold text-gray-600">{{ selectionStore.totalCount }}</span> 个专业
-          </span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div
-            v-for="d in levelDict"
-            :key="d.code"
-            :title="d.description"
-            class="cursor-help rounded-xl border border-surface-border bg-slate-50/60 p-3 transition-colors hover:bg-white hover:border-surface-strong"
-          >
-            <div class="flex items-center gap-2 mb-2">
-              <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: d.color }"></span>
-              <span class="text-base font-bold leading-none" :style="{ color: d.color }">{{ d.nameShort }}</span>
-              <span class="text-xs text-gray-500 truncate">{{ d.name }}</span>
-            </div>
-            <div class="text-[11px] text-gray-400 mb-2">
-              安全系数 {{ (d.minCoefficient ?? 0).toFixed(2) }} ~ {{ (d.maxCoefficient ?? 0).toFixed(2) }}
-            </div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="text-gray-500">已选</span>
-              <span
-                class="font-semibold tabular-nums"
-                :class="d.limit > 0 && countForLevel(d.nameShort) >= d.limit ? 'text-red-500' : 'text-gray-700'"
-              >
-                {{ countForLevel(d.nameShort) }} / {{ d.limit }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 搜索栏 -->
-      <div class="rounded-2xl bg-white p-6 shadow-hf border border-surface-border mb-6">
-        <div class="flex items-end gap-4 flex-wrap">
+      <!-- 搜索栏：收藏视图下隐藏筛选条件（条件值保留在 searchForm，退出即恢复） -->
+      <div class="hf-filter-panel rounded-2xl p-6 mb-6">
+        <div v-if="!favOnly" class="flex items-end gap-4 flex-wrap">
           <div class="flex-1 min-w-[140px] max-w-[220px]">
             <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">院校名称</label>
             <div class="relative">
@@ -584,13 +711,22 @@ onUnmounted(() => {
             </div>
           </div>
           <!-- 仅选科匹配：独立成列，随 items-end 与输入框底边对齐 -->
-          <div class="flex items-center gap-2.5">
-            <el-switch v-model="searchForm.subjectFilter" />
-            <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
-          </div>
+          <el-tooltip
+            content="建议保持勾选。取消勾选后，查询结果可能包含选科要求与你不符的专业组，填报前请自行核对。"
+            placement="top"
+            :show-after="200"
+          >
+            <div class="flex items-center gap-2.5 cursor-help">
+              <el-switch v-model="searchForm.subjectFilter" class="hf-orange-switch" />
+              <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
+              <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+          </el-tooltip>
           <!-- 查询按钮：shrink-0 禁止被压缩 -->
           <button
-            class="shrink-0 rounded-xl bg-sem-blue px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(59,130,246,0.2)] transition-all hover:bg-blue-600 hover:shadow-[0_6px_16px_rgba(59,130,246,0.26)]"
+            class="shrink-0 rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
             @click="handleSearch"
           >
             查询
@@ -610,41 +746,72 @@ onUnmounted(() => {
             </svg>
             共 <span class="font-semibold text-gray-700 mx-1">{{ pagination.total }}</span> 个专业组
           </span>
+          <!-- 查看收藏 / 退出收藏：始终可见，收藏视图下筛选条件隐藏但保留，退出即恢复 -->
+          <button
+            class="ml-auto shrink-0 rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-1.5 transition-all border"
+            :class="favOnly
+              ? 'bg-amber-50 text-amber-600 border-amber-300 hover:bg-amber-100'
+              : 'bg-white text-gray-600 border-surface-border hover:border-amber-300 hover:text-amber-600'"
+            @click="toggleFavOnly"
+          >
+            <svg class="w-4 h-4" :fill="favOnly ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+            </svg>
+            {{ favOnly ? '退出收藏' : '查看收藏' }}
+          </button>
         </div>
       </div>
 
-      <!-- 安全系数档位筛选 -->
-      <div class="rounded-2xl bg-white p-5 shadow-hf border border-surface-border mb-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-gray-700">安全系数 · 档位筛选</h3>
-          <span v-if="activeSafetyShort" class="text-xs text-gray-400">再次点击可取消筛选</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <button
-            v-for="opt in safetyLevelOptions"
-            :key="opt.short"
-            type="button"
-            class="rounded-xl border p-3 text-left transition-all duration-200 cursor-pointer"
-            :class="activeSafetyShort === opt.short ? '' : 'border-surface-border bg-slate-50/60 hover:bg-white hover:border-surface-strong'"
-            :style="activeSafetyShort === opt.short
-              ? { borderColor: opt.color, backgroundColor: opt.color + '14', boxShadow: `0 0 0 1px ${opt.color}55` }
-              : {}"
-            @click="toggleSafetyLevel(opt)"
-          >
-            <!-- 小数范围放最前、高亮显示 -->
-            <div
-              class="text-sm font-bold tabular-nums"
-              :style="{ color: activeSafetyShort === opt.short ? opt.color : '#4b5563' }"
-            >
-              {{ opt.rangeText }}
-            </div>
-            <div class="mt-2 flex items-center gap-2">
-              <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: opt.color }" />
-              <span class="text-base font-bold leading-none" :style="{ color: opt.color }">{{ opt.short }}</span>
-              <span class="text-xs text-gray-500 truncate">{{ opt.name }}</span>
-            </div>
-          </button>
-        </div>
+      <!-- 已下架收藏提示：后台删除/下架的组，收藏记录仍在，用户可一键清理 -->
+      <div
+        v-if="favOnly && invalidFavIds.length"
+        class="mb-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+      >
+        <svg class="w-5 h-5 shrink-0 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <span>有 <strong class="font-semibold mx-1">{{ invalidFavIds.length }}</strong> 个收藏的专业组已被下架或删除</span>
+        <button
+          class="ml-auto shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50"
+          :disabled="clearingInvalid"
+          @click="clearInvalidFavorites"
+        >{{ clearingInvalid ? '清理中...' : '一键清理' }}</button>
+      </div>
+
+      <!-- 安全系数档位筛选：彩色小球 + 简称 + 四字描述的档位卡片；收藏视图下隐藏 -->
+      <div v-if="!favOnly" class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6" role="group" aria-label="安全系数档位筛选">
+        <!-- 全部：点击清除档位筛选，回到查询全部 -->
+        <button
+          type="button"
+          class="safety-card"
+          :class="{ 'is-active': activeSafetyShort === null }"
+          :aria-pressed="activeSafetyShort === null"
+          @click="selectAllSafety"
+        >
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="h-3.5 w-3.5 shrink-0 rounded-full bg-gradient-to-br from-gray-400 to-gray-500"></span>
+            <span class="text-base font-bold leading-none text-gray-700">全部</span>
+          </div>
+          <div class="text-[11px] text-gray-400">不限系数</div>
+        </button>
+        <button
+          v-for="opt in safetyLevelOptions"
+          :key="opt.short"
+          type="button"
+          class="safety-card"
+          :class="{ 'is-active': activeSafetyShort === opt.short }"
+          :aria-pressed="activeSafetyShort === opt.short"
+          @click="toggleSafetyLevel(opt)"
+        >
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: opt.color }"></span>
+            <span class="text-base font-bold leading-none" :style="{ color: opt.color }">{{ opt.short }}</span>
+            <span class="text-xs text-gray-500 truncate">{{ opt.name }}</span>
+          </div>
+          <div class="text-[11px] tabular-nums" :class="activeSafetyShort === opt.short ? 'text-orange-600' : 'text-gray-400'">
+            {{ opt.rangeText }}
+          </div>
+        </button>
       </div>
 
       <!-- 专业组列表 -->
@@ -685,8 +852,8 @@ onUnmounted(() => {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <h3 class="text-lg font-semibold text-gray-700 mb-2">暂无专业组数据</h3>
-        <p class="text-sm text-gray-500">请调整筛选条件或检查档案信息</p>
+        <h3 class="text-lg font-semibold text-gray-700 mb-2">{{ favOnly ? (invalidFavIds.length ? '收藏的专业组均已下架' : '暂无收藏的专业组') : '暂无专业组数据' }}</h3>
+        <p class="text-sm text-gray-500">{{ favOnly ? (invalidFavIds.length ? '可点击上方「一键清理」移除失效收藏' : '点击专业组卡片右侧的星标即可收藏') : '请调整筛选条件或检查档案信息' }}</p>
       </div>
 
       <div v-else class="space-y-4">
@@ -695,11 +862,12 @@ onUnmounted(() => {
             <GroupRow
               :group="group"
               :is-expanded="expandedGroupId === group.id"
-              :conflicts="groupConflicts.get(group.id) || null"
               :is-masked="group.masked"
+              :favorited="favIds.has(String(group.id))"
               @toggle-expand="toggleExpand(group.id)"
               @click-university="openUniversityDrawer"
               @click-city="openCityDrawer"
+              @toggle-favorite="toggleFavorite(group)"
             />
 
             <Transition name="slide">
@@ -716,7 +884,7 @@ onUnmounted(() => {
                   v-for="major in majors"
                   :key="major.id"
                   :major="major"
-                  :is-selected="selectionStore.isMajorSelected(major.majorCode)"
+                  :is-selected="selectionStore.isMajorSelected(group.id, major.majorCode)"
                   :is-masked="group.masked"
                   @toggle-select="toggleMajorSelection(group, major)"
                   @click-major="openMajorDrawer"
@@ -786,6 +954,22 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <!-- 回到顶部：滚动超过一屏后淡入，点击平滑回顶 -->
+    <Transition name="backtop">
+      <button
+        v-if="showBackToTop"
+        type="button"
+        class="fixed bottom-6 right-3 z-50 group w-12 h-12 rounded-full shadow-hf border border-surface-border bg-white/95 backdrop-blur flex items-center justify-center transition-all hover:shadow-hf-hover hover:border-brand-orange/50"
+        title="回到顶部"
+        aria-label="回到顶部"
+        @click="scrollToTop"
+      >
+        <svg class="w-5 h-5 text-gray-500 group-hover:text-brand-orange transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </Transition>
+
     <!-- 左侧小贴士：常驻切换按钮 + 点击展开的左侧面板 -->
     <button
       class="fixed left-2 top-1/2 -translate-y-1/2 z-50 group w-11 h-auto py-3 rounded-xl shadow-hf border border-surface-border bg-white/95 backdrop-blur flex flex-col items-center gap-1.5 transition-all hover:shadow-hf-hover hover:border-sem-blue/40"
@@ -839,10 +1023,58 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* 筛选/图例控制面板：冷蓝灰柔光渐变，作为"控制区"与下方纯白列表卡分层。
+   品牌橙只留给志愿表 / 回到顶部等核心 CTA，避免整页白色卡片糊成一片。 */
+.hf-filter-panel {
+  border: 1px solid rgba(59, 130, 246, 0.12);
+  background: linear-gradient(135deg, #f8fbff 0%, #f4f8fe 55%, #f8fafc 100%);
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* 「仅选科匹配」开关：跟随品牌橙，与查询 / 志愿表 CTA 同色系 */
+.hf-orange-switch {
+  --el-switch-on-color: #f97316;
+}
+
+/* 安全系数档位卡片：白底发丝边 + 彩色小球；选中态橙描边 + 浅橙底 */
+.safety-card {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 2px 8px rgba(15, 23, 42, 0.03);
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+}
+.safety-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(249, 115, 22, 0.35);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05), 0 8px 20px -6px rgba(249, 115, 22, 0.14);
+}
+.safety-card.is-active {
+  border-color: rgba(249, 115, 22, 0.55);
+  background: #fff7ed;
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35), 0 4px 14px rgba(249, 115, 22, 0.16);
+}
+
 .vertical-text {
   writing-mode: vertical-rl;
   text-orientation: upright;
   letter-spacing: 2px;
+}
+
+/* 回到顶部：仅动画 opacity + transform（合成层安全，不触发文字重采样发糊） */
+.backtop-enter-active,
+.backtop-leave-active {
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.backtop-enter-from,
+.backtop-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
 }
 
 .slide-enter-active,

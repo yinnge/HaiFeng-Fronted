@@ -154,7 +154,7 @@ const handleEdit = async (id: string) => {
         recommendationYear: d.recommendationYear ?? undefined,
         hasDoctorate: d.hasDoctorate, hasMaster: d.hasMaster,
         department: d.department || '', tags: d.tags || [],
-        famousUnion: d.famousUnion || '', imageUrl: d.imageUrl || '',
+        famousUnion: d.famousUnion || [], imageUrl: d.imageUrl || '',
         introduction: d.introduction || '', sortOrder: d.sortOrder ?? undefined,
       }
       initialDetail.value = {
