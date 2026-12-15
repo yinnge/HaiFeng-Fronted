@@ -609,32 +609,39 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 安全系数档位筛选：横向 tab 栏，紧贴下方专业组列表 -->
-      <div class="safety-tabbar mb-3" role="tablist" aria-label="安全系数档位筛选">
+      <!-- 安全系数档位筛选：彩色小球 + 简称 + 四字描述的档位卡片 -->
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6" role="group" aria-label="安全系数档位筛选">
         <!-- 全部：点击清除档位筛选，回到查询全部 -->
         <button
           type="button"
-          role="tab"
-          class="safety-tab"
+          class="safety-card"
           :class="{ 'is-active': activeSafetyShort === null }"
-          :aria-selected="activeSafetyShort === null"
+          :aria-pressed="activeSafetyShort === null"
           @click="selectAllSafety"
         >
-          <span class="st-name">全部</span>
-          <span class="st-range">不限系数</span>
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="h-3.5 w-3.5 shrink-0 rounded-full bg-gradient-to-br from-gray-400 to-gray-500"></span>
+            <span class="text-base font-bold leading-none text-gray-700">全部</span>
+          </div>
+          <div class="text-[11px] text-gray-400">不限系数</div>
         </button>
         <button
           v-for="opt in safetyLevelOptions"
           :key="opt.short"
           type="button"
-          role="tab"
-          class="safety-tab"
+          class="safety-card"
           :class="{ 'is-active': activeSafetyShort === opt.short }"
-          :aria-selected="activeSafetyShort === opt.short"
+          :aria-pressed="activeSafetyShort === opt.short"
           @click="toggleSafetyLevel(opt)"
         >
-          <span class="st-name">{{ opt.short }}</span>
-          <span class="st-range tabular-nums">{{ opt.rangeText }}</span>
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="h-3.5 w-3.5 shrink-0 rounded-full" :style="{ backgroundColor: opt.color }"></span>
+            <span class="text-base font-bold leading-none" :style="{ color: opt.color }">{{ opt.short }}</span>
+            <span class="text-xs text-gray-500 truncate">{{ opt.name }}</span>
+          </div>
+          <div class="text-[11px] tabular-nums" :class="activeSafetyShort === opt.short ? 'text-orange-600' : 'text-gray-400'">
+            {{ opt.rangeText }}
+          </div>
         </button>
       </div>
 
@@ -859,66 +866,28 @@ onUnmounted(() => {
   --el-switch-on-color: #f97316;
 }
 
-/* 安全系数档位 tab 栏：横排紧贴列表，底部一条黑线；未选中黑字，选中橙底白字 + 橙下划线 */
-.safety-tabbar {
-  display: flex;
-  align-items: stretch;
-  gap: 4px;
-  border-bottom: 2px solid #1f2937;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.safety-tabbar::-webkit-scrollbar {
-  display: none;
-}
-.safety-tab {
-  position: relative;
-  flex: 1 0 auto;
-  min-width: 76px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 10px 14px 11px;
-  border: none;
-  border-radius: 8px 8px 0 0;
-  background: transparent;
-  color: #1f2937;
+/* 安全系数档位卡片：白底发丝边 + 彩色小球；选中态橙描边 + 浅橙底 */
+.safety-card {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 2px 8px rgba(15, 23, 42, 0.03);
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
 }
-.safety-tab:hover {
-  background: #f3f4f6;
+.safety-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(249, 115, 22, 0.35);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05), 0 8px 20px -6px rgba(249, 115, 22, 0.14);
 }
-.safety-tab.is-active {
-  background: linear-gradient(135deg, #f97316, #fb923c);
-  color: #fff;
-}
-/* 选中态橙色下划线，压在容器黑线上 */
-.safety-tab.is-active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 3px;
-  background: #f97316;
-  border-radius: 3px 3px 0 0;
-}
-.st-name {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.st-range {
-  font-size: 11px;
-  line-height: 1.2;
-  color: #9ca3af;
-  white-space: nowrap;
-}
-.safety-tab.is-active .st-range {
-  color: rgba(255, 255, 255, 0.88);
+.safety-card.is-active {
+  border-color: rgba(249, 115, 22, 0.55);
+  background: #fff7ed;
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35), 0 4px 14px rgba(249, 115, 22, 0.16);
 }
 
 .vertical-text {
