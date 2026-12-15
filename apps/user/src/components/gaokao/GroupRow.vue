@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRechargeDialog } from '@/composables/useRechargeDialog'
-import type { AdmissionGroupVO, ConstraintCheckResult } from '@/api/gaokao'
+import type { AdmissionGroupVO } from '@/api/gaokao'
 
 const recharge = useRechargeDialog()
 
 const props = defineProps<{
   group: AdmissionGroupVO
   isExpanded: boolean
-  conflicts: ConstraintCheckResult | null
   isMasked: boolean
   /** 是否已收藏（列表页星标状态） */
   favorited?: boolean
@@ -53,8 +52,6 @@ const safetyGradient = computed(() => safetyGradientMap[props.group.levelShort] 
 const safetyPercent = computed(() =>
   props.group.safetyLevel == null ? null : Math.round(props.group.safetyLevel * 100)
 )
-const hasHardConflict = computed(() => props.conflicts && !props.conflicts.isPass)
-const hasSoftConflict = computed(() => props.conflicts && props.conflicts.isPass && props.conflicts.softConflicts.length > 0)
 
 /** 选科类型组合文案：必选1 → 必选【科目】；必选2/3 → 【A】和【B】(和【C】)必选；2选1/3选1 → 【A】和【B】(和【C】)选一；不限 → 不限 */
 const requirementText = computed(() => {
@@ -84,8 +81,6 @@ const requirementText = computed(() => {
 const cardClass = computed(() => {
   const base = 'group relative rounded-2xl border transition-all duration-300 ease-out'
   if (props.isMasked) return `${base} opacity-60`
-  if (hasHardConflict.value) return `${base} border-red-200/70 bg-red-50/50 shadow-hf hover:shadow-hf-hover`
-  if (hasSoftConflict.value) return `${base} border-amber-200/70 bg-amber-50/50 shadow-hf hover:shadow-hf-hover`
   return `${base} border-surface-border bg-white shadow-hf hover:shadow-hf-hover hover:border-sem-blue/25`
 })
 </script>
@@ -168,29 +163,6 @@ const cardClass = computed(() => {
         </div>
 
         <p class="mt-3 text-sm text-gray-500 leading-relaxed break-words">{{ group.description }}</p>
-
-        <div v-if="hasHardConflict" class="mt-3 text-sm text-red-600 bg-red-50 rounded-xl p-3 border border-red-100">
-          <div class="flex items-center mb-1.5">
-            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span class="font-semibold">不可报考</span>
-          </div>
-          <span v-for="(c, i) in conflicts!.hardConflicts" :key="c.code" class="text-xs">
-            {{ i > 0 ? '、' : '' }}{{ c.name }}
-          </span>
-        </div>
-        <div v-else-if="hasSoftConflict" class="mt-3 text-sm text-amber-600 bg-amber-50 rounded-xl p-3 border border-amber-100">
-          <div class="flex items-center mb-1.5">
-            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <span class="font-semibold">建议谨慎</span>
-          </div>
-          <span v-for="(c, i) in conflicts!.softConflicts" :key="c.code" class="text-xs">
-            {{ i > 0 ? '、' : '' }}{{ c.name }}
-          </span>
-        </div>
       </div>
 
       <div class="w-[32rem] shrink-0 border-l border-surface-border p-4 bg-slate-50/60">

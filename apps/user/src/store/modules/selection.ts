@@ -64,37 +64,51 @@ export const useSelectionStore = defineStore('selection', () => {
     return counts
   })
 
-  function isMajorSelected(majorCode: string): boolean {
-    for (const group of Object.values(selections.value)) {
-      if (group.majors.some(m => m.majorCode === majorCode)) return true
-    }
-    return false
+  /**
+   * 是否已选：**必须带 groupId**。
+   *
+   * 暂存区的真实身份是 (groupId, majorCode)——后端 uk_group_major 唯一约束也是这个口径，
+   * 落志愿表时提交的同样是 { groupId, majorCodes }。majorCode 是招生专业代码，
+   * 同一个代码会出现在多个专业组/多所院校里，只按 majorCode 判断会出现
+   * "没选过的行显示已选""点取消反而新增一条"这类串档问题。
+   */
+  function isMajorSelected(groupId: string | number, majorCode: string): boolean {
+    const group = selections.value[String(groupId)]
+    return !!group && group.majors.some(m => m.majorCode === majorCode)
   }
 
   function toggleMajor(
-    groupId: string,
+    groupId: string | number,
     groupInfo: { groupName: string; universityName: string; levelShort: string; safetyLevel: number | null },
     majorInfo: SelectedMajor
   ) {
-    // 添加志愿需登录：游客可查询模拟填报，落志愿表前先登录
-    if (!isLoggedIn()) {
-      void confirmLogin('登录后才能把专业加入志愿表暂存区')
-      return
-    }
-    const existing = selections.value[groupId]
+    const gid = String(groupId)
+    const existing = selections.value[gid]
+
+    // 取消勾选只动本地暂存区，不需要登录（否则登录过期后连已选的专业都删不掉）
     if (existing) {
       const idx = existing.majors.findIndex(m => m.majorCode === majorInfo.majorCode)
       if (idx >= 0) {
         existing.majors.splice(idx, 1)
         if (existing.majors.length === 0) {
-          delete selections.value[groupId]
+          delete selections.value[gid]
         }
-      } else {
-        existing.majors.push(majorInfo)
+        persist()
+        return
       }
+    }
+
+    // 添加志愿需登录：游客可查询模拟填报，落志愿表前先登录
+    if (!isLoggedIn()) {
+      void confirmLogin('登录后才能把专业加入志愿表暂存区')
+      return
+    }
+
+    if (existing) {
+      existing.majors.push(majorInfo)
     } else {
-      selections.value[groupId] = {
-        groupId,
+      selections.value[gid] = {
+        groupId: gid,
         groupName: groupInfo.groupName,
         universityName: groupInfo.universityName,
         levelShort: groupInfo.levelShort,
@@ -111,9 +125,10 @@ export const useSelectionStore = defineStore('selection', () => {
   }
 
   /** 移除单个专业组（用于创建志愿表时跳过已被后台删除/禁用的孤儿暂存项） */
-  function removeGroup(groupId: string) {
-    if (selections.value[groupId]) {
-      delete selections.value[groupId]
+  function removeGroup(groupId: string | number) {
+    const gid = String(groupId)
+    if (selections.value[gid]) {
+      delete selections.value[gid]
       persist()
     }
   }

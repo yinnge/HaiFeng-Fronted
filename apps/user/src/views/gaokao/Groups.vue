@@ -8,10 +8,8 @@ import {
   getGroupPage,
   getMajorPage,
   getFavoriteGroups,
-  checkGroupConstraint,
   type AdmissionGroupVO,
   type AdmissionMajorVO,
-  type ConstraintCheckResult,
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
 import { addFavorite, removeFavorite, getFavoriteStatus } from '@/api/favorite'
@@ -67,8 +65,9 @@ const searchForm = reactive({
   subjectFilter: true,
 })
 
-// 无限滚动分批加载：每批拉取的条数（后端 size 上限已放宽到 300）
-const PAGE_SIZE = 200
+// 无限滚动分批加载：每批拉取的条数（后端 size 上限 300）
+// 20 条 ≈ 首屏可视区域，翻页更快、单次请求算的安全系数也少一个数量级
+const PAGE_SIZE = 20
 // pagination 仅记录加载进度：page = 已加载批次数，total = 后端返回的匹配总数
 const pagination = reactive({
   page: 1,
@@ -130,10 +129,10 @@ async function requireLogin(): Promise<boolean> {
   return false
 }
 
-/** 回填当前页专业组的星标状态（/favorite/status 单次上限 100，PAGE_SIZE=200 需分两批） */
+/** 回填当前页专业组的星标状态（/favorite/status 单次上限 100，按 100 分批兜底） */
 async function refreshFavStatus(list: AdmissionGroupVO[]) {
   if (!isLoggedIn() || !list.length) return
-  const ids = list.map(g => String(g.id)).slice(0, 200)
+  const ids = list.map(g => String(g.id))
   for (let i = 0; i < ids.length; i += 100) {
     try {
       const res = await getFavoriteStatus(FAV_TARGET_TYPE, ids.slice(i, i + 100))
@@ -206,9 +205,6 @@ async function toggleFavOnly() {
 const expandedGroupId = ref<string | null>(null)
 const majorLoading = ref(false)
 const majors = ref<AdmissionMajorVO[]>([])
-
-// 冲突检查结果
-const groupConflicts = ref<Map<string, ConstraintCheckResult>>(new Map())
 
 // 简要信息抽屉
 const drawerVisible = ref(false)
@@ -314,6 +310,13 @@ function promptArchiveOnce(msg: string) {
   archiveBarRef.value?.openDialog()
 }
 
+// 列表请求防竞态：每次发起新查询都取消上一笔，并用序号丢弃过期响应
+// （快速点档位/查询时，旧请求晚到会把新结果覆盖掉）
+let groupPageAbort: AbortController | null = null
+let groupPageSeq = 0
+let majorPageAbort: AbortController | null = null
+let majorPageSeq = 0
+
 // 加载专业组。reset=true 表示新一轮查询（搜索/切档/换档案），清空后从第一页重载；
 // reset=false 表示触底加载下一批，结果追加到现有列表。
 async function loadGroups(reset = true) {
@@ -321,17 +324,24 @@ async function loadGroups(reset = true) {
   if (reset) {
     pagination.page = 1
     groups.value = []
-    groupConflicts.value = new Map()
     expandedGroupId.value = null
     majors.value = []
   }
   const firstBatch = pagination.page === 1
   if (firstBatch) loading.value = true
   else loadingMore.value = true
+
+  // 取消上一笔列表请求，避免旧响应覆盖新结果
+  groupPageAbort?.abort()
+  const controller = new AbortController()
+  groupPageAbort = controller
+  const seq = ++groupPageSeq
+
   try {
     // 收藏视图：收藏优先级高，忽略 searchForm 筛选与档位，调独立接口一次取全部收藏组
     if (favOnly.value) {
       const res = await getFavoriteGroups({ ...guestArchiveParams.value })
+      if (seq !== groupPageSeq) return
       const data = res.data.data
       groups.value = data?.groups || []
       // 后台已下架/删除的组：记录仍在收藏表但查不到，提示用户一键清理
@@ -345,29 +355,41 @@ async function loadGroups(reset = true) {
     }
 
     const active = safetyLevelOptions.find(o => o.short === activeSafetyShort.value)
-    const res = await getGroupPage({
-      batch: archive.value.batch,
-      universityName: searchForm.universityName || undefined,
-      cityName: searchForm.cityName || undefined,
-      groupName: searchForm.groupName || undefined,
-      enrollmentCode: searchForm.enrollmentCode || undefined,
-      subjectFilter: searchForm.subjectFilter,
-      minSafetyLevel: active?.min,
-      maxSafetyLevel: active?.max,
-      page: pagination.page,
-      size: pagination.size,
-      ...guestArchiveParams.value,
-    })
+    const res = await getGroupPage(
+      {
+        batch: archive.value.batch,
+        universityName: searchForm.universityName || undefined,
+        cityName: searchForm.cityName || undefined,
+        groupName: searchForm.groupName || undefined,
+        enrollmentCode: searchForm.enrollmentCode || undefined,
+        subjectFilter: searchForm.subjectFilter,
+        minSafetyLevel: active?.min,
+        maxSafetyLevel: active?.max,
+        page: pagination.page,
+        size: pagination.size,
+        ...guestArchiveParams.value,
+      },
+      controller.signal
+    )
+    // 期间已有更新的查询发出，本批结果作废
+    if (seq !== groupPageSeq) return
     const data = res.data.data
     const newRecords = data.records || []
     // 追加而非替换：实现"一直往下滑"的连续浏览体验
     groups.value.push(...newRecords)
-    pagination.total = data.total ?? 0
-    // 只检查本批新增的组，避免每加载一批就把全部历史组重查一遍（请求数随滚动指数膨胀）
-    checkConstraintsForGroups(newRecords)
+    // 后端只在第一页统计总数（total = -1 表示本批未统计），后续页沿用首页拿到的 total
+    if (typeof data.total === 'number' && data.total >= 0) {
+      pagination.total = data.total
+    }
+    // 本批没有新数据说明已经到底，避免 total 过期导致触底无限重试
+    if (newRecords.length === 0) {
+      pagination.total = groups.value.length
+    }
     // 回填本批星标状态（登录用户才查，分批 100 个）
     refreshFavStatus(newRecords)
   } catch (e: any) {
+    // 被新一轮查询主动取消，静默丢弃
+    if (controller.signal.aborted || seq !== groupPageSeq) return
     const msg = e?.message || '加载专业组失败'
     // 档案缺失（1010）：提示一次 + 直接打开档案弹窗，避免每次查询都弹提示
     if (msg.includes('档案')) {
@@ -376,8 +398,10 @@ async function loadGroups(reset = true) {
       ElMessage.error(msg)
     }
   } finally {
-    loading.value = false
-    loadingMore.value = false
+    if (seq === groupPageSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -388,28 +412,14 @@ async function loadMoreGroups() {
   await loadGroups(false)
 }
 
-// 检查指定专业组的约束冲突（需登录接口，游客跳过避免 401 空打）。
-// 限制并发为 6，避免一批 200 个组瞬间打出上百个请求拖垮浏览器与后端。
-const CONSTRAINT_CHECK_CONCURRENCY = 6
-async function checkConstraintsForGroups(list: AdmissionGroupVO[]) {
-  if (!isLoggedIn() || list.length === 0) return
-  const targets = list.filter(g => !g.masked)
-  for (let i = 0; i < targets.length; i += CONSTRAINT_CHECK_CONCURRENCY) {
-    const batch = targets.slice(i, i + CONSTRAINT_CHECK_CONCURRENCY)
-    await Promise.all(batch.map(async (g) => {
-      try {
-        const res = await checkGroupConstraint(g.id)
-        groupConflicts.value.set(g.id, res.data.data)
-      } catch {
-        // 静默处理
-      }
-    }))
-  }
-}
-
-// 搜索 / 切档位：重置列表并从第一批重新加载
+// 搜索 / 切档位：重置列表并从第一批重新加载（120ms 去抖，避免连点重复请求）
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 function handleSearch() {
-  loadGroups(true)
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    searchTimer = null
+    loadGroups(true)
+  }, 120)
 }
 
 // 展开/收起专业组
@@ -421,18 +431,29 @@ async function toggleExpand(groupId: string) {
   }
   expandedGroupId.value = groupId
   majorLoading.value = true
+
+  majorPageAbort?.abort()
+  const controller = new AbortController()
+  majorPageAbort = controller
+  const seq = ++majorPageSeq
   try {
-    const res = await getMajorPage({
-      groupId,
-      page: 1,
-      size: 100,
-      ...guestArchiveParams.value,
-    })
+    const res = await getMajorPage(
+      {
+        groupId,
+        page: 1,
+        size: 100,
+        ...guestArchiveParams.value,
+      },
+      controller.signal
+    )
+    // 快速切换组时，旧组的明细不能覆盖新组
+    if (seq !== majorPageSeq || expandedGroupId.value !== groupId) return
     majors.value = res.data.data.records
   } catch (e: any) {
+    if (controller.signal.aborted || seq !== majorPageSeq) return
     ElMessage.error(e?.message || '加载专业明细失败')
   } finally {
-    majorLoading.value = false
+    if (seq === majorPageSeq) majorLoading.value = false
   }
 }
 
@@ -443,7 +464,7 @@ async function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMaj
     return
   }
   // 仅"添加"时校验档位推荐上限（取消勾选放行）
-  const isSelected = selectionStore.isMajorSelected(major.majorCode)
+  const isSelected = selectionStore.isMajorSelected(group.id, major.majorCode)
   // 数据不足：允许加入，但必须二次确认（取消勾选无需确认）
   if (!isSelected && major.levelShort === '缺') {
     try {
@@ -591,6 +612,13 @@ onUnmounted(() => {
   loadMoreObserver?.disconnect()
   loadMoreObserver = null
   window.removeEventListener('scroll', handleScroll)
+  // 页面离开时取消在途请求，避免迟到响应写进已卸载的组件状态
+  groupPageAbort?.abort()
+  majorPageAbort?.abort()
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
 })
 </script>
 
@@ -834,7 +862,6 @@ onUnmounted(() => {
             <GroupRow
               :group="group"
               :is-expanded="expandedGroupId === group.id"
-              :conflicts="groupConflicts.get(group.id) || null"
               :is-masked="group.masked"
               :favorited="favIds.has(String(group.id))"
               @toggle-expand="toggleExpand(group.id)"
@@ -857,7 +884,7 @@ onUnmounted(() => {
                   v-for="major in majors"
                   :key="major.id"
                   :major="major"
-                  :is-selected="selectionStore.isMajorSelected(major.majorCode)"
+                  :is-selected="selectionStore.isMajorSelected(group.id, major.majorCode)"
                   :is-masked="group.masked"
                   @toggle-select="toggleMajorSelection(group, major)"
                   @click-major="openMajorDrawer"

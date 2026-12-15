@@ -15,18 +15,6 @@ export interface ConstraintItem {
   severity: 'HARD' | 'SOFT'
 }
 
-export interface ConstraintConflict {
-  code: string
-  name: string
-  description: string
-}
-
-export interface ConstraintCheckResult {
-  isPass: boolean
-  hardConflicts: ConstraintConflict[]
-  softConflicts: ConstraintConflict[]
-}
-
 // ========== 录取查询相关类型 ==========
 
 export interface YearScoreVO {
@@ -210,9 +198,6 @@ export const matchConstraints = () =>
 export const getConstraintDetails = (codes: string[]) =>
   request.post<R<{ constraints: ConstraintItem[] }>>(`${CONSTRAINT_PREFIX}/details`, { codes })
 
-export const checkGroupConstraint = (groupId: string) =>
-  request.post<R<ConstraintCheckResult>>(`${CONSTRAINT_PREFIX}/check-group`, { groupId })
-
 // ========== 录取查询接口 ==========
 
 /**
@@ -230,18 +215,21 @@ export interface GuestArchiveParams {
   batchLineScore?: number
 }
 
-export const getGroupPage = (params: {
-  batch: string
-  universityName?: string
-  cityName?: string
-  groupName?: string
-  enrollmentCode?: string
-  subjectFilter?: boolean
-  minSafetyLevel?: number
-  maxSafetyLevel?: number
-  page?: number
-  size?: number
-} & GuestArchiveParams) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params })
+export const getGroupPage = (
+  params: {
+    batch: string
+    universityName?: string
+    cityName?: string
+    groupName?: string
+    enrollmentCode?: string
+    subjectFilter?: boolean
+    minSafetyLevel?: number
+    maxSafetyLevel?: number
+    page?: number
+    size?: number
+  } & GuestArchiveParams,
+  signal?: AbortSignal
+) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params, signal })
 
 /**
  * 我的收藏专业组：后端按当前登录用户查收藏表并复用档案计算安全系数，按收藏时间倒序。
@@ -257,13 +245,16 @@ export interface FavoriteGroupsVO {
 export const getFavoriteGroups = (params: GuestArchiveParams) =>
   request.get<R<FavoriteGroupsVO>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
 
-export const getMajorPage = (params: {
-  groupId: string
-  majorName?: string
-  majorCode?: string
-  page?: number
-  size?: number
-} & GuestArchiveParams) => request.get<R<PageResult<AdmissionMajorVO>>>(`${ADMISSION_PREFIX}/major/page`, { params })
+export const getMajorPage = (
+  params: {
+    groupId: string
+    majorName?: string
+    majorCode?: string
+    page?: number
+    size?: number
+  } & GuestArchiveParams,
+  signal?: AbortSignal
+) => request.get<R<PageResult<AdmissionMajorVO>>>(`${ADMISSION_PREFIX}/major/page`, { params, signal })
 
 // 批量校验专业组是否仍存在于目录，返回仍有效的组 id 列表（已删除/禁用的不会返回）
 export const checkGroupsExist = (ids: string[]) =>
