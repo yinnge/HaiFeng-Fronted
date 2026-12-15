@@ -116,6 +116,9 @@ const FAV_TARGET_TYPE = 'admission_group' as const
 const favOnly = ref(false)
 /** 当前列表已收藏的 group id 集合（id 为自增整数，接口按 string 防精度） */
 const favIds = ref<Set<string>>(new Set())
+/** 已下架/删除的收藏 id：组已查不到但收藏记录仍在，提示用户一键清理 */
+const invalidFavIds = ref<string[]>([])
+const clearingInvalid = ref(false)
 
 /** 未登录统一引导；返回 true 表示已登录可继续 */
 async function requireLogin(): Promise<boolean> {
@@ -169,6 +172,25 @@ async function toggleFavorite(group: AdmissionGroupVO) {
   }
 }
 
+/** 一键清理已下架/删除的失效收藏（逐条调幂等的取消收藏接口） */
+async function clearInvalidFavorites() {
+  const ids = [...invalidFavIds.value]
+  if (!ids.length || clearingInvalid.value) return
+  clearingInvalid.value = true
+  try {
+    await Promise.all(ids.map(id => removeFavorite(FAV_TARGET_TYPE, id)))
+    const next = new Set(favIds.value)
+    for (const id of ids) next.delete(id)
+    favIds.value = next
+    invalidFavIds.value = []
+    ElMessage.success(`已清理 ${ids.length} 个失效收藏`)
+  } catch (e: any) {
+    ElMessage.error(e?.message || '清理失败，请重试')
+  } finally {
+    clearingInvalid.value = false
+  }
+}
+
 /**
  * 「查看收藏」toggle：进入收藏视图调独立接口只展示收藏的专业组（筛选组件隐藏、条件保留），
  * 退出回到常规查询（loadGroups 重新按 searchForm 加载）。
@@ -176,6 +198,7 @@ async function toggleFavorite(group: AdmissionGroupVO) {
 async function toggleFavOnly() {
   if (!favOnly.value && !(await requireLogin())) return
   favOnly.value = !favOnly.value
+  if (!favOnly.value) invalidFavIds.value = []
   await loadGroups(true)
 }
 
@@ -309,7 +332,10 @@ async function loadGroups(reset = true) {
     // 收藏视图：收藏优先级高，忽略 searchForm 筛选与档位，调独立接口一次取全部收藏组
     if (favOnly.value) {
       const res = await getFavoriteGroups({ ...guestArchiveParams.value })
-      groups.value = res.data.data || []
+      const data = res.data.data
+      groups.value = data?.groups || []
+      // 后台已下架/删除的组：记录仍在收藏表但查不到，提示用户一键清理
+      invalidFavIds.value = (data?.invalidIds || []).map(String)
       pagination.total = groups.value.length
       // 收藏视图的组天然都是已收藏，回填星标
       const next = new Set(favIds.value)
@@ -708,6 +734,22 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <!-- 已下架收藏提示：后台删除/下架的组，收藏记录仍在，用户可一键清理 -->
+      <div
+        v-if="favOnly && invalidFavIds.length"
+        class="mb-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+      >
+        <svg class="w-5 h-5 shrink-0 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <span>有 <strong class="font-semibold mx-1">{{ invalidFavIds.length }}</strong> 个收藏的专业组已被下架或删除</span>
+        <button
+          class="ml-auto shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50"
+          :disabled="clearingInvalid"
+          @click="clearInvalidFavorites"
+        >{{ clearingInvalid ? '清理中...' : '一键清理' }}</button>
+      </div>
+
       <!-- 安全系数档位筛选：彩色小球 + 简称 + 四字描述的档位卡片；收藏视图下隐藏 -->
       <div v-if="!favOnly" class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6" role="group" aria-label="安全系数档位筛选">
         <!-- 全部：点击清除档位筛选，回到查询全部 -->
@@ -782,8 +824,8 @@ onUnmounted(() => {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <h3 class="text-lg font-semibold text-gray-700 mb-2">{{ favOnly ? '暂无收藏的专业组' : '暂无专业组数据' }}</h3>
-        <p class="text-sm text-gray-500">{{ favOnly ? '点击专业组卡片右侧的星标即可收藏' : '请调整筛选条件或检查档案信息' }}</p>
+        <h3 class="text-lg font-semibold text-gray-700 mb-2">{{ favOnly ? (invalidFavIds.length ? '收藏的专业组均已下架' : '暂无收藏的专业组') : '暂无专业组数据' }}</h3>
+        <p class="text-sm text-gray-500">{{ favOnly ? (invalidFavIds.length ? '可点击上方「一键清理」移除失效收藏' : '点击专业组卡片右侧的星标即可收藏') : '请调整筛选条件或检查档案信息' }}</p>
       </div>
 
       <div v-else class="space-y-4">

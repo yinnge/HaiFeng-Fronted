@@ -247,8 +247,15 @@ export const getGroupPage = (params: {
  * 我的收藏专业组：后端按当前登录用户查收藏表并复用档案计算安全系数，按收藏时间倒序。
  * 无需 batch/筛选条件；需登录（收藏视图切换用）。
  */
+/** 我的收藏专业组返回体：groups=仍有效的组，invalidIds=后台已下架/删除的收藏 id */
+export interface FavoriteGroupsVO {
+  groups: AdmissionGroupVO[]
+  /** 失效收藏的 targetId（json-bigint 下 Long 解析为 string） */
+  invalidIds: string[]
+}
+
 export const getFavoriteGroups = (params: GuestArchiveParams) =>
-  request.get<R<AdmissionGroupVO[]>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
+  request.get<R<FavoriteGroupsVO>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
 
 export const getMajorPage = (params: {
   groupId: string
