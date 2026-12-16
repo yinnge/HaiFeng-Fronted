@@ -77,6 +77,15 @@ export function useArchiveForm() {
   const firstSubjects = ref<string[]>([]) // 3+3 选考
   /** 回填/初始化期间挂起 province/year 自动 watch，避免与手动 loadReform 重复触发 */
   const restoring = ref(false)
+  /**
+   * 回填代际计数：只有最后一次 initFrom 允许写入（含同步 Object.assign 与异步 loadReform）。
+   * 页面刷新时 displayForm 从 null 异步到达，onMounted 的 initFrom(null) 与
+   * watch(props.archive) 的 initFrom(archive) 会并发。若 null 那次后完成，
+   * 它的 Object.assign 会把 subjectType 写成空、loadReform 会 resetSubjects() 清空首选科目。
+   */
+  let initToken = 0
+  /** loadReform 独立代际：省份切换等不经过 initFrom 的调用也要防乱序 */
+  let reformGeneration = 0
 
   const modelType = computed(() => {
     const m = reformModel.value?.reformModel
@@ -97,6 +106,9 @@ export function useArchiveForm() {
 
   /** 按档案回填已选科目：优先用 second/thirdSubjectType 字段（简化表单不采集单科分数） */
   function restoreSubjects(data: GaokaoArchiveVO | GaokaoArchiveForm) {
+    // 首选科目也在这里回填：initFrom 的 Object.assign 之后可能被并发的 resetSubjects 清空，
+    // 这里以档案值为准再写一次，确保首选/再选成对恢复。
+    if (data.subjectType) form.subjectType = data.subjectType
     const byScore = ALL_SUBJECT_FIELDS.filter(
       (s) => (data as unknown as Record<string, unknown>)[s.field] != null,
     ).map((s) => s.name)
@@ -152,11 +164,20 @@ export function useArchiveForm() {
   let rankTimer: ReturnType<typeof setTimeout> | null = null
 
   /** 拉取改革模式 + 可选科目（回填时 restoreData 非空则回填已选科目） */
-  async function loadReform(restoreData?: GaokaoArchiveVO | GaokaoArchiveForm | null) {
+  async function loadReform(
+    restoreData?: GaokaoArchiveVO | GaokaoArchiveForm | null,
+    token?: number,
+  ) {
     if (!form.gaokaoProvince || !form.gaokaoYear) return
+    const generation = ++reformGeneration
+    const isStale = () =>
+      generation !== reformGeneration || (token !== undefined && token !== initToken)
     modelLoading.value = true
     try {
       const res = await getReformModel({ province: form.gaokaoProvince, year: form.gaokaoYear })
+      // 有更新的请求已发起 / 本次 initFrom 已过期 → 丢弃响应，
+      // 尤其不能让 initFrom(null) 的旧响应走 resetSubjects 清空刚回填的首选科目。
+      if (isStale()) return
       reformModel.value = res.data.data
       if (restoreData) {
         restoreSubjects(restoreData)
@@ -167,10 +188,11 @@ export function useArchiveForm() {
         ElMessage.warning(`${form.gaokaoProvince}暂未配置高考改革模式，暂时无法选择科目`)
       }
     } catch (e: any) {
+      if (isStale()) return
       reformModel.value = null
       ElMessage.error(e?.message || '获取改革模式失败')
     } finally {
-      modelLoading.value = false
+      if (!isStale()) modelLoading.value = false
     }
   }
 
@@ -333,6 +355,10 @@ export function useArchiveForm() {
 
   /** 从已有档案回填（登录档案 / 游客本地档案）；null=游客默认北京 */
   async function initFrom(archive: GaokaoArchiveVO | GaokaoArchiveForm | null) {
+    const token = ++initToken
+    // 已有更新的 initFrom 发起（档案后到）→ 本次为过期调用，整体跳过，
+    // 否则 null 分支的同步 Object.assign 会把首选科目写成空。
+    if (token !== initToken) return
     restoring.value = true
     if (archive && archive.gaokaoProvince) {
       Object.assign(form, {
@@ -376,7 +402,8 @@ export function useArchiveForm() {
       reformModel.value = null
       batchList.value = []
     }
-    await loadReform(archive && archive.gaokaoProvince ? archive : null)
+    await loadReform(archive && archive.gaokaoProvince ? archive : null, token)
+    if (token !== initToken) return
     restoring.value = false
   }
 
