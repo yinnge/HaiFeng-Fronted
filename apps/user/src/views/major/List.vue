@@ -87,7 +87,7 @@ const filter = reactive({
   name: '',
   majorCategory: '',
   degreeAwarded: '',
-  type: '本科' as '全部' | '本科' | '专科',
+  type: '本科' as '全部' | '本科' | '专科' | '职业本科',
   employmentRateMin: '',
   employmentRateMax: '',
   salaryMin: '',
@@ -357,7 +357,7 @@ function handleReset() {
   refresh()
 }
 
-function onTypeChange(type: '全部' | '本科' | '专科') {
+function onTypeChange(type: '全部' | '本科' | '专科' | '职业本科') {
   filter.type = type
   currentPage.value = 1
   refresh()
@@ -468,7 +468,7 @@ onMounted(() => {
               <h1 class="text-2xl font-bold text-slate-800 md:text-3xl">专业列表</h1>
             </div>
             <p class="mb-1 text-lg font-medium text-slate-700">全面了解各类专业信息，助你选择更适合的未来方向</p>
-            <p class="mb-5 text-sm text-slate-500">收录教育部公布的本科、专科专业目录，涵盖专业介绍、课程设置、就业方向与薪资水平等数据。</p>
+            <p class="mb-5 text-sm text-slate-500">收录教育部公布的本科、专科、职业本科专业目录，涵盖专业介绍、课程设置、就业方向与薪资水平等数据。</p>
             <p class="mb-6 font-serif text-xl italic text-orange-600">选对专业，走好未来的每一步</p>
             <div class="flex flex-wrap gap-3">
               <button
@@ -630,9 +630,9 @@ onMounted(() => {
                   <Layers :size="14" :stroke-width="1.75" class="text-orange-500" />
                   专业类型
                 </label>
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-4 gap-2">
                   <button
-                    v-for="t in (['全部', '本科', '专科'] as const)"
+                    v-for="t in (['全部', '本科', '专科', '职业本科'] as const)"
                     :key="t"
                     class="rounded-lg py-2 text-sm font-medium transition-all"
                     :class="filter.type === t

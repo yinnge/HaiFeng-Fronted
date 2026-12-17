@@ -4,6 +4,8 @@ export interface MajorListVO {
   id: string
   majorCode: string
   majorName: string
+  /** 专业类型：本科 / 专科 / 职业本科 */
+  majorType?: string
   disciplineName: string
   majorCategory: string
   parentCategory: string
@@ -19,6 +21,8 @@ export interface MajorListVO {
 export interface MajorDetailVO {
   majorName: string
   majorCode: string
+  /** 专业类型：本科 / 专科 / 职业本科 */
+  majorType?: string
   disciplineName: string
   majorCategory: string
   parentCategory: string
