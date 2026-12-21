@@ -26,6 +26,8 @@ export interface YearScoreVO {
   maxScore: number
   maxRank: number
   admissionCount: number
+  /** 招生人数（计划招生）：与录取人数逐年对比用，旧数据无此字段 */
+  enrollmentCount?: number
 }
 
 export interface AdmissionGroupVO {
@@ -56,6 +58,8 @@ export interface AdmissionGroupVO {
   famousUnion?: string[] | null
   cityName: string
   enrollmentCode: string
+  /** 科类：物理类 / 历史类 / 文科 / 理科 / 不分文理（列表已按考生科类过滤） */
+  subjectType?: string | null
   groupCode: string
   groupName: string
   subjects: string[]
@@ -76,6 +80,8 @@ export interface AdmissionMajorVO {
   safetyDescription: string
   majorCode: string
   majorName: string
+  /** 招生大类包含的真实专业名（标准名）；非空时点名弹窗选一个跳详情 */
+  extraMajorNames: string[]
   educationLevel: string
   duration: string
   tuition: string
@@ -94,11 +100,19 @@ export interface PageResult<T> {
 
 export interface ReformModelData {
   reformModel: string
+  /** 可选科目；3+3 按省份科目池返回（浙江 7 选 3 含「技术」） */
   subjects: {
     first: string[]
     second?: string[]
   }
+  /** 高考总分满分（海南 900 / 上海 660 / 默认 750），用作总分输入上限 */
+  totalScore?: number
+  /** 单科成绩是否为标准分（海南），为 true 时提示考生按标准分填写 */
+  scoreStandardized?: boolean
 }
+
+/** 未配置满分时的兜底（全国卷 750） */
+export const DEFAULT_TOTAL_SCORE = 750
 
 export interface RankData {
   rank: number
@@ -142,6 +156,8 @@ export interface GaokaoArchiveForm {
   scorePolitics?: number
   scoreHistory?: number
   scoreGeography?: number
+  /** 技术分数（浙江 7 选 3） */
+  scoreTechnology?: number
   isColorBlind?: boolean
   isColorWeak?: boolean
   visionLeft?: number
@@ -222,7 +238,8 @@ export const getGroupPage = (
     cityName?: string
     groupName?: string
     enrollmentCode?: string
-    subjectFilter?: boolean
+    /** 按专业名查组：需先解析成专业目录 ID 列表再传入（雪花 ID 用 string 避免精度丢失） */
+    catalogMajorIds?: (number | string)[]
     minSafetyLevel?: number
     maxSafetyLevel?: number
     page?: number

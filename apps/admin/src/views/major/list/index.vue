@@ -517,7 +517,7 @@ onMounted(() => { fetchData() })
 
     <div class="page-header">
       <h2 class="page-title">专业管理</h2>
-      <p class="page-subtitle">管理本科与专科专业信息，包括基本信息与详细信息维护</p>
+      <p class="page-subtitle">管理本科、专科与职业本科专业信息，包括基本信息与详细信息维护</p>
     </div>
 
     <div class="search-card">
@@ -535,6 +535,7 @@ onMounted(() => { fetchData() })
           <el-select v-model="queryParams.majorType" placeholder="全部" clearable style="width: 120px">
             <el-option label="本科" value="本科" />
             <el-option label="专科" value="专科" />
+            <el-option label="职业本科" value="职业本科" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -683,6 +684,7 @@ onMounted(() => { fetchData() })
                   <el-select v-model="formData.majorType" placeholder="请选择" style="width: 200px">
                     <el-option label="本科" value="本科" />
                     <el-option label="专科" value="专科" />
+                    <el-option label="职业本科" value="职业本科" />
                   </el-select>
                 </el-form-item>
                 <el-form-item label="学科名称">

@@ -31,10 +31,16 @@ const algorithmRoutes: RouteRecordRaw = {
       meta: { title: '一分一段位次', moduleCode: 'algo_score_rank' },
     },
     {
-      path: 'config/batch-score-line',
-      name: 'AlgorithmConfigBatchScoreLine',
-      component: () => import('@/views/algorithm/config/batch-score-line/index.vue'),
-      meta: { title: '批次分数线', moduleCode: 'algo_score_baseline' },
+      path: 'config/batch',
+      name: 'AlgorithmConfigBatch',
+      component: () => import('@/views/algorithm/config/batch/index.vue'),
+      meta: { title: '批次字典管理', moduleCode: 'algo_score_batch' },
+    },
+    {
+      path: 'config/score-line',
+      name: 'AlgorithmConfigScoreLine',
+      component: () => import('@/views/algorithm/config/score-line/index.vue'),
+      meta: { title: '分数线管理', moduleCode: 'algo_score_line' },
     },
     // === 约束管理 ===
     {

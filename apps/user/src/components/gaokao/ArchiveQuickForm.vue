@@ -28,6 +28,8 @@ const {
   form,
   reformModel,
   modelType,
+  maxScore,
+  scoreStandardized,
   modelLoading,
   batchList,
   batchLoading,
@@ -36,7 +38,9 @@ const {
   saving,
   secondSubjects,
   firstSubjects,
+  subjectLocked,
   loadYears,
+  selectSubject,
   toggleSecondSubject,
   toggleFirstSubject,
   initFrom,
@@ -102,7 +106,10 @@ async function onMockFill() {
 
       <!-- 高考科目（按改革模式直接渲染，不展示模式文案） -->
       <div class="gk-item">
-        <label class="gk-label">高考科目</label>
+        <label class="gk-label">
+          高考科目
+          <span v-if="subjectLocked" class="gk-subject-locked">已确认，不可更改</span>
+        </label>
         <div v-if="!form.gaokaoProvince" class="gk-ph">请先选择省份</div>
         <div v-else-if="modelLoading" class="gk-ph">正在获取科目配置…</div>
         <div v-else-if="!modelType" class="gk-ph gk-ph-warn">该省份暂未配置高考改革模式</div>
@@ -115,7 +122,8 @@ async function onMockFill() {
               type="button"
               class="gk-subject-btn"
               :class="{ 'is-selected': form.subjectType === s }"
-              @click="form.subjectType = s"
+              :disabled="subjectLocked"
+              @click="selectSubject(s)"
             >
               {{ s }}
             </button>
@@ -132,7 +140,8 @@ async function onMockFill() {
                   type="button"
                   class="gk-subject-btn"
                   :class="{ 'is-selected': form.subjectType === sub }"
-                  @click="form.subjectType = sub"
+                  :disabled="subjectLocked"
+                  @click="selectSubject(sub)"
                 >
                   {{ sub }}
                 </button>
@@ -147,6 +156,7 @@ async function onMockFill() {
                   type="button"
                   class="gk-subject-btn"
                   :class="{ 'is-selected': secondSubjects.includes(sub) }"
+                  :disabled="subjectLocked"
                   @click="toggleSecondSubject(sub)"
                 >
                   {{ sub }}
@@ -163,11 +173,12 @@ async function onMockFill() {
                 v-for="sub in reformModel!.subjects.first"
                 :key="sub"
                 type="button"
-                class="gk-subject-btn"
-                :class="{ 'is-selected': firstSubjects.includes(sub) }"
-                @click="toggleFirstSubject(sub)"
-              >
-                {{ sub }}
+              class="gk-subject-btn"
+              :class="{ 'is-selected': firstSubjects.includes(sub) }"
+              :disabled="subjectLocked"
+              @click="toggleFirstSubject(sub)"
+            >
+              {{ sub }}
               </button>
             </div>
           </div>
@@ -178,7 +189,7 @@ async function onMockFill() {
       <div class="gk-row gk-row-tight">
         <div class="gk-item">
           <label class="gk-label">预估分数</label>
-          <el-input-number v-model="form.score" :min="0" :max="750" :controls="false" class="gk-number">
+          <el-input-number v-model="form.score" :min="0" :max="maxScore" :controls="false" class="gk-number">
             <template #prefix>
               <svg class="gk-ctl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10" />
@@ -214,6 +225,9 @@ async function onMockFill() {
         </div>
       </div>
 
+      <p v-if="scoreStandardized" class="gk-hint">
+        {{ form.gaokaoProvince }}为标准分，请按成绩单上的标准分填写（满分 <b>{{ maxScore }}</b>）
+      </p>
       <p v-if="rankDataYear && rankDataYear !== form.gaokaoYear" class="gk-hint">
         位次数据基于 <b>{{ rankDataYear }}</b> 年（当年暂无，自动取最近年份）
       </p>
@@ -427,6 +441,26 @@ async function onMockFill() {
   border-color: var(--brand-orange);
   color: var(--brand-orange-text);
   box-shadow: 0 0 0 1px var(--brand-orange) inset;
+}
+
+/* 选科已确认保存：置灰不可点，hover 不再给选中/交互反馈 */
+.gk-subject-btn:disabled,
+.gk-subject-btn.is-selected:disabled,
+.gk-subject-btn:disabled:hover,
+.gk-subject-btn.is-selected:disabled:hover {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  background: #f8fafc;
+  border-color: var(--neutral-border-strong);
+  color: #94a3b8;
+  box-shadow: none;
+}
+
+.gk-subject-locked {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--brand-orange-text);
 }
 
 .gk-hint {

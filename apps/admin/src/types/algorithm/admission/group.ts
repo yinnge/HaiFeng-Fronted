@@ -1,3 +1,9 @@
+/** 专业组科类（与位次表 / 批次线同一口径）；艺体不分首选科目时为「不分文理」 */
+export const GROUP_SUBJECT_TYPE_OPTIONS = ['物理类', '历史类', '文科', '理科', '不分文理'] as const
+
+/** 选科要求可选科目：六科 + 浙江「技术」+ 传统文理（具体省份是否允许由后端按科目池校验） */
+export const GROUP_SUBJECT_OPTIONS = ['物理', '化学', '生物', '历史', '地理', '政治', '技术', '文科', '理科'] as const
+
 export interface AdmissionGroupListVO {
   id: string
   universityId: string
@@ -6,6 +12,8 @@ export interface AdmissionGroupListVO {
   year: number
   province: string
   batch: string
+  /** 科类：物理类 / 历史类 / 文科 / 理科 / 不分文理 */
+  subjectType: string | null
   enrollmentCode: string | null
   groupCode: string
   groupName: string | null
@@ -28,6 +36,7 @@ export interface AdmissionGroupDetailVO {
   year: number
   province: string
   batch: string
+  subjectType: string | null
   enrollmentCode: string | null
   groupCode: string
   groupName: string | null
@@ -64,6 +73,8 @@ export interface AdmissionGroupQueryDTO {
   universityName?: string
   year?: number
   province?: string
+  /** 科类筛选 */
+  subjectType?: string
   requirementType?: string
   enrollmentCode?: string
   groupCode?: string
@@ -76,6 +87,8 @@ export interface AdmissionGroupAddDTO {
   year: number
   province: string
   batch: string
+  /** 科类（必填，后端按省份改革模式校验） */
+  subjectType: string
   enrollmentCode?: string
   groupCode: string
   groupName?: string

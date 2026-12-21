@@ -15,6 +15,7 @@ import type {
   ProvinceReformQueryDTO,
   ProvinceReformAddDTO,
 } from '@/types/algorithm/config'
+import { ELECTIVE_SUBJECT_OPTIONS, DEFAULT_TOTAL_SCORE } from '@/types/algorithm/config'
 import type { AxiosResponse } from 'axios'
 import type { R } from '@haifeng/shared'
 
@@ -47,6 +48,9 @@ const formData = reactive<ProvinceReformAddDTO>({
   province: '',
   reformYear: null,
   reformModel: null,
+  totalScore: DEFAULT_TOTAL_SCORE,
+  scoreStandardized: false,
+  subjectPool: [],
 })
 
 const fetchData = async () => {
@@ -85,7 +89,14 @@ const resetFormData = () => {
   formData.province = ''
   formData.reformYear = null
   formData.reformModel = null
+  formData.totalScore = DEFAULT_TOTAL_SCORE
+  formData.scoreStandardized = false
+  formData.subjectPool = []
 }
+
+/** 科目池展示：空 = 默认六科 */
+const formatSubjectPool = (pool: string[] | null | undefined) =>
+  pool && pool.length > 0 ? pool.join('、') : '默认六科'
 
 const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
   dialogMode.value = mode
@@ -106,6 +117,9 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.province = d.province
           formData.reformYear = d.reformYear
           formData.reformModel = d.reformModel
+          formData.totalScore = d.totalScore ?? DEFAULT_TOTAL_SCORE
+          formData.scoreStandardized = d.scoreStandardized === true
+          formData.subjectPool = d.subjectPool ? [...d.subjectPool] : []
         } else {
           dialogTitle.value = '省份配置详情'
           detailData.value = d
@@ -126,21 +140,28 @@ const handleSubmit = async () => {
     ElMessage.warning('请填写省份')
     return
   }
+  const pool = formData.subjectPool || []
+  if (pool.length > 0 && pool.length < 3) {
+    ElMessage.warning('选考科目池至少选择 3 门，或清空以使用默认六科')
+    return
+  }
+
+  // 弹窗打开时已从详情完整回填，这里三项都显式提交；科目池空数组 = 恢复默认六科
+  const payload: ProvinceReformAddDTO = {
+    province: formData.province,
+    reformYear: formData.reformYear || null,
+    reformModel: formData.reformModel || null,
+    totalScore: formData.totalScore || DEFAULT_TOTAL_SCORE,
+    scoreStandardized: formData.scoreStandardized === true,
+    subjectPool: pool,
+  }
 
   try {
     let res: any
     if (dialogMode.value === 'add') {
-      res = await addProvinceReform({
-        province: formData.province,
-        reformYear: formData.reformYear || null,
-        reformModel: formData.reformModel || null,
-      })
+      res = await addProvinceReform(payload)
     } else if (dialogMode.value === 'edit' && currentId.value) {
-      res = await updateProvinceReform(currentId.value, {
-        province: formData.province,
-        reformYear: formData.reformYear || null,
-        reformModel: formData.reformModel || null,
-      })
+      res = await updateProvinceReform(currentId.value, payload)
     } else {
       return
     }
@@ -301,6 +322,24 @@ onMounted(() => {
               <span v-else class="desc-text">传统文理</span>
             </template>
           </el-table-column>
+          <el-table-column label="满分" min-width="90" align="center">
+            <template #default="{ row }">
+              <span class="code-text">{{ row.totalScore ?? DEFAULT_TOTAL_SCORE }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="单科标准分" min-width="100" align="center">
+            <template #default="{ row }">
+              <span v-if="row.scoreStandardized" class="status-tag status-on">是</span>
+              <span v-else class="desc-text">否</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="选考科目池" min-width="200">
+            <template #default="{ row }">
+              <span :class="row.subjectPool && row.subjectPool.length ? '' : 'desc-text'">
+                {{ formatSubjectPool(row.subjectPool) }}
+              </span>
+            </template>
+          </el-table-column>
           <el-table-column label="状态" width="100" align="center">
             <template #default="{ row }">
               <span v-if="row.isDeleted === true" class="status-tag status-off">禁用</span>
@@ -347,6 +386,9 @@ onMounted(() => {
             <el-descriptions-item label="省份">{{ detailData.province }}</el-descriptions-item>
             <el-descriptions-item label="改革年份">{{ detailData.reformYear ?? '尚未改革' }}</el-descriptions-item>
             <el-descriptions-item label="改革模式" :span="2">{{ formatReformModel(detailData.reformModel) }}</el-descriptions-item>
+            <el-descriptions-item label="高考满分">{{ detailData.totalScore ?? DEFAULT_TOTAL_SCORE }}</el-descriptions-item>
+            <el-descriptions-item label="单科标准分">{{ detailData.scoreStandardized ? '是（单科 60–300，单科约束不生效）' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="选考科目池" :span="2">{{ formatSubjectPool(detailData.subjectPool) }}</el-descriptions-item>
             <el-descriptions-item label="创建时间" :span="2">{{ detailData.createdAt }}</el-descriptions-item>
           </el-descriptions>
         </template>
@@ -365,6 +407,20 @@ onMounted(() => {
               <el-select v-model="formData.reformModel" placeholder="请选择（选填）" clearable style="width: 100%;">
                 <el-option v-for="m in reformModelOptions" :key="m" :label="m" :value="m" />
               </el-select>
+            </el-form-item>
+            <el-form-item label="高考满分">
+              <el-input-number v-model="formData.totalScore" :min="100" :max="1000" :step="10" controls-position="right" style="width: 100%;" />
+              <div class="form-tip">海南 900（标准分）、上海 660，其余 750。仅用于输入校验，不参与安全系数计算</div>
+            </el-form-item>
+            <el-form-item label="单科标准分">
+              <el-switch v-model="formData.scoreStandardized" />
+              <div class="form-tip">海南开启：单科按 60–300 校验，引用单科成绩的约束一律不生效</div>
+            </el-form-item>
+            <el-form-item label="选考科目池">
+              <el-select v-model="formData.subjectPool" multiple clearable placeholder="不选 = 默认六科" style="width: 100%;">
+                <el-option v-for="s in ELECTIVE_SUBJECT_OPTIONS" :key="s" :label="s" :value="s" />
+              </el-select>
+              <div class="form-tip">仅 3+3 省份生效；浙江为 7 选 3（含技术）。至少 3 门，清空恢复默认六科</div>
             </el-form-item>
           </el-form>
         </template>
@@ -837,6 +893,14 @@ onMounted(() => {
 .dialog-form :deep(.el-input__wrapper.is-focus),
 .dialog-form :deep(.el-select__wrapper.is-focused) {
   box-shadow: 0 0 0 1px #F97316 inset;
+}
+
+.form-tip {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9ca3af;
 }
 
 /* 弹窗底部按钮 */

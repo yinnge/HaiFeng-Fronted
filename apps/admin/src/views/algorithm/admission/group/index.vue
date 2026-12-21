@@ -21,6 +21,7 @@ import type {
   AdmissionGroupQueryDTO,
   AdmissionGroupAddDTO,
 } from '@/types/algorithm/admission'
+import { GROUP_SUBJECT_TYPE_OPTIONS, GROUP_SUBJECT_OPTIONS } from '@/types/algorithm/admission/group'
 import type { AxiosResponse } from 'axios'
 import type { R } from '@haifeng/shared'
 
@@ -44,6 +45,7 @@ const queryParams = reactive<AdmissionGroupQueryDTO>({
   universityName: '',
   year: undefined,
   province: '',
+  subjectType: '',
   requirementType: '',
   enrollmentCode: '',
   groupCode: '',
@@ -63,6 +65,7 @@ const formData = reactive<AdmissionGroupAddDTO>({
   year: new Date().getFullYear(),
   province: '',
   batch: '',
+  subjectType: '',
   enrollmentCode: '',
   groupCode: '',
   groupName: '',
@@ -128,6 +131,7 @@ const fetchData = async () => {
     if (queryParams.universityName) params.universityName = queryParams.universityName
     if (queryParams.year) params.year = queryParams.year
     if (queryParams.province) params.province = queryParams.province
+    if (queryParams.subjectType) params.subjectType = queryParams.subjectType
     if (queryParams.requirementType) params.requirementType = queryParams.requirementType
     if (queryParams.enrollmentCode) params.enrollmentCode = queryParams.enrollmentCode
     if (queryParams.groupCode) params.groupCode = queryParams.groupCode
@@ -155,6 +159,7 @@ const handleReset = () => {
   queryParams.universityName = ''
   queryParams.year = undefined
   queryParams.province = ''
+  queryParams.subjectType = ''
   queryParams.requirementType = ''
   queryParams.enrollmentCode = ''
   queryParams.groupCode = ''
@@ -184,6 +189,7 @@ const resetFormData = () => {
   formData.year = new Date().getFullYear()
   formData.province = ''
   formData.batch = ''
+  formData.subjectType = ''
   formData.enrollmentCode = ''
   formData.groupCode = ''
   formData.groupName = ''
@@ -214,6 +220,7 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.year = d.year
           formData.province = d.province
           formData.batch = d.batch
+          formData.subjectType = d.subjectType || ''
           formData.enrollmentCode = d.enrollmentCode || ''
           formData.groupCode = d.groupCode
           formData.groupName = d.groupName || ''
@@ -242,6 +249,10 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
 const handleSubmit = async () => {
   if (!formData.universityName || !formData.year || !formData.province || !formData.batch || !formData.groupCode) {
     ElMessage.warning('请填写完整信息（字段）')
+    return
+  }
+  if (!formData.subjectType) {
+    ElMessage.warning('请选择科类')
     return
   }
 
@@ -473,6 +484,13 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
+              <el-col :span="5">
+                <el-form-item label="科类" style="width: 100%; margin-bottom: 16px;">
+                  <el-select v-model="queryParams.subjectType" placeholder="全部" clearable style="width: 100%;">
+                    <el-option v-for="t in GROUP_SUBJECT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
               <el-col :span="7">
                 <el-form-item label="选科类型" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
@@ -562,6 +580,7 @@ onMounted(() => {
         <el-table-column prop="year" label="年份" min-width="70" />
         <el-table-column prop="province" label="面向招生省份" min-width="90" />
         <el-table-column prop="batch" label="批次" min-width="90" />
+        <el-table-column prop="subjectType" label="科类" min-width="90" />
         <el-table-column prop="enrollmentCode" label="省招代码" min-width="110" />
         <el-table-column prop="groupCode" label="专业组代码" min-width="100" />
         <el-table-column prop="groupName" label="专业组名称" min-width="130" show-overflow-tooltip />
@@ -621,6 +640,7 @@ onMounted(() => {
                 <el-descriptions-item label="年份">{{ detailData.year }}</el-descriptions-item>
                 <el-descriptions-item label="面向招生省份">{{ detailData.province }}</el-descriptions-item>
                 <el-descriptions-item label="批次">{{ detailData.batch }}</el-descriptions-item>
+                <el-descriptions-item label="科类">{{ detailData.subjectType || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="省招代码">{{ detailData.enrollmentCode || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="专业组代码">{{ detailData.groupCode }}</el-descriptions-item>
                 <el-descriptions-item label="专业组名称">{{ detailData.groupName || '-' }}</el-descriptions-item>
@@ -735,6 +755,15 @@ onMounted(() => {
             </el-row>
             <el-row :gutter="16">
               <el-col :span="12">
+                <el-form-item label="科类" required class="dialog-form-item">
+                  <el-select v-model="formData.subjectType" placeholder="请选择" style="width: 100%;">
+                    <el-option v-for="t in GROUP_SUBJECT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="12">
                 <el-form-item label="专业组代码" required class="dialog-form-item">
                   <el-input v-model="formData.groupCode" placeholder="请输入" maxlength="30" />
                 </el-form-item>
@@ -767,12 +796,7 @@ onMounted(() => {
                 placeholder="请选择科目（为空则表示不限）"
                 style="width: 100%;"
               >
-                <el-option label="物理" value="物理" />
-                <el-option label="化学" value="化学" />
-                <el-option label="生物" value="生物" />
-                <el-option label="历史" value="历史" />
-                <el-option label="地理" value="地理" />
-                <el-option label="政治" value="政治" />
+                <el-option v-for="s in GROUP_SUBJECT_OPTIONS" :key="s" :label="s" :value="s" />
               </el-select>
             </el-form-item>
             <el-form-item label="专业组简介" class="dialog-form-item">

@@ -5,6 +5,10 @@
 // - 游客：省份随便切换；
 // - 登录且服务端已保存过档案：省份锁定，导航栏与档案表单都不可再改；
 // - 登录用户「第一次保存档案」时弹框确认「省份确认后不可再更改」。
+// 选科锁定规则（模块级单例 useSubjectLock）：
+// - 档案一旦保存（登录入库 / 游客 localStorage），选科即锁定不可更改；
+// - 首次点「模拟填报」保存时弹框确认「一旦选中科目就不可更改，是否确认？」；
+// - 后端 saveArchive 同样强制选科一致性，防止绕过接口改科。
 import { ElMessageBox } from 'element-plus'
 import { isLoggedIn } from '@haifeng/shared/utils/auth'
 import {
@@ -15,6 +19,7 @@ import {
 } from '@/api/gaokao'
 import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
 import { useGaokaoYearLock, FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
+import { useSubjectLock } from '@/composables/useSubjectLock'
 
 const GUEST_ARCHIVE_KEY = 'haifeng:guest-gaokao-archive'
 
@@ -72,6 +77,8 @@ export async function loadArchiveSmart(): Promise<ArchiveSource> {
   setProvinceLocked(true)
   const { setGaokaoYearLocked } = useGaokaoYearLock()
   setGaokaoYearLocked(true)
+  // 选科锁定：服务端/本地档案已有首选科目 → 科目已确认，禁止再改
+  useSubjectLock().setSubjectLocked(!!source.archive?.subjectType)
   return source
 }
 
@@ -141,13 +148,43 @@ async function confirmProvinceBeforeSave(): Promise<boolean> {
   }
 }
 
-/** 保存档案：登录 → 入库（首次保存先确认省份）；游客 → localStorage */
+/**
+ * 首次保存选科前的确认：科目一旦保存即锁定（后端 saveArchive 同样强制），
+ * 故用户点「模拟填报」时明确告知「一旦选中科目就不可更改，是否确认？」。
+ * - 已锁定（档案已有科目）：无需重复提示；
+ * - 本次未选科：不提示，由表单校验拦截。
+ */
+async function confirmSubjectsBeforeSave(form: GaokaoArchiveForm): Promise<boolean> {
+  const { subjectLocked } = useSubjectLock()
+  if (subjectLocked.value || !form.subjectType) return true
+  try {
+    await ElMessageBox.confirm(
+      '一旦选中科目就不可更改，是否确认？',
+      '确认选科',
+      {
+        confirmButtonText: '确认并保存',
+        cancelButtonText: '再想想',
+        type: 'warning',
+        closeOnClickModal: false,
+      }
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 保存档案：登录 → 入库（首次保存先确认省份/选科）；游客 → localStorage */
 export async function saveArchiveSmart(form: GaokaoArchiveForm): Promise<SaveArchiveResult> {
   // 省份、年份全端固定：落库 / 落本地前强制覆盖，杜绝历史旧值被提交
   const payload: GaokaoArchiveForm = {
     ...form,
     gaokaoProvince: FIXED_PROVINCE,
     gaokaoYear: FIXED_GAOKAO_YEAR,
+  }
+  // 选科确认：首次保存科目时弹框，取消则中止（与省份确认同一入口，覆盖弹窗/首页卡片两处填报）
+  if (!(await confirmSubjectsBeforeSave(payload))) {
+    return { toServer: false, canceled: true }
   }
   if (isLoggedIn()) {
     if (!(await confirmProvinceBeforeSave())) {
@@ -157,8 +194,12 @@ export async function saveArchiveSmart(form: GaokaoArchiveForm): Promise<SaveArc
     clearGuestArchive()
     // 服务端已落档 → 省份锁定（恒 true），之后不可再改
     useProvinceLock().setProvinceLocked(true)
+    // 选科已落档 → 锁定，科目按钮置灰不可改
+    useSubjectLock().setSubjectLocked(true)
     return { toServer: true, canceled: false }
   }
   saveGuestArchive(payload)
+  // 游客落本地同样锁定（刷新后仍不可改）
+  useSubjectLock().setSubjectLocked(true)
   return { toServer: false, canceled: false }
 }
