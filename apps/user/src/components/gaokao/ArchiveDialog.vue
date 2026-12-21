@@ -11,6 +11,7 @@ import {
   getRank,
   getBatchLines,
   getGaokaoYears,
+  DEFAULT_TOTAL_SCORE,
   type ReformModelData,
   type BatchLine,
   type GaokaoArchiveForm,
@@ -20,6 +21,7 @@ import { saveArchiveSmart } from '@/utils/gaokaoArchive'
 import ProvincePicker from './ProvincePicker.vue'
 import { useProvinceLock, FIXED_PROVINCE } from '@/composables/useProvinceLock'
 import { FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
+import { useSubjectLock } from '@/composables/useSubjectLock'
 import bgImg from '@/assets/img_1.png'
 
 // 弹窗背景：顶部铺插画（img_1.png，1672×941 横图，100% 宽约 360px 高），
@@ -51,6 +53,9 @@ const emit = defineEmits<{
 // 省份锁定：登录用户保存过档案后不可再改（游客永不锁定）
 const { provinceLocked } = useProvinceLock()
 
+// 选科锁定：档案保存后科目不可再改（与后端 saveArchive 选科一致性校验一致）
+const { subjectLocked } = useSubjectLock()
+
 // ===== 表单 =====
 const form = reactive<GaokaoArchiveForm>({
   gaokaoYear: FIXED_GAOKAO_YEAR,
@@ -79,6 +84,11 @@ const modelType = computed(() => {
   const m = reformModel.value?.reformModel
   return m === '3+3' || m === '3+1+2' || m === '传统文理' ? m : null
 })
+
+/** 该省高考总分满分（海南 900 / 上海 660 / 默认 750） */
+const maxScore = computed(() => reformModel.value?.totalScore || DEFAULT_TOTAL_SCORE)
+/** 该省单科为标准分（海南），总分也是标准分口径 */
+const scoreStandardized = computed(() => reformModel.value?.scoreStandardized === true)
 
 // checkbox-group 绑定
 const secondSubjects = ref<string[]>([]) // 3+1+2 再选
@@ -238,6 +248,7 @@ const ALL_SUBJECT_FIELDS = [
   { name: '政治', field: 'scorePolitics' },
   { name: '历史', field: 'scoreHistory' },
   { name: '地理', field: 'scoreGeography' },
+  { name: '技术', field: 'scoreTechnology' }, // 浙江 7 选 3
 ] as const
 
 type SubjectField = (typeof ALL_SUBJECT_FIELDS)[number]['field']
@@ -257,7 +268,20 @@ function resetSubjects() {
 }
 
 // ===== 科目按钮 toggle（自定义按钮，替代 radio/checkbox 原生控件） =====
+/** 选科已确认保存后不可更改：首选/文理科目入口 */
+function selectSubject(name: string) {
+  if (subjectLocked.value) {
+    ElMessage.warning('选科已确认，不可更改')
+    return
+  }
+  form.subjectType = name
+}
+
 function toggleSecondSubject(name: string) {
+  if (subjectLocked.value) {
+    ElMessage.warning('选科已确认，不可更改')
+    return
+  }
   const idx = secondSubjects.value.indexOf(name)
   if (idx >= 0) {
     secondSubjects.value = secondSubjects.value.filter((s) => s !== name)
@@ -269,6 +293,10 @@ function toggleSecondSubject(name: string) {
 }
 
 function toggleFirstSubject(name: string) {
+  if (subjectLocked.value) {
+    ElMessage.warning('选科已确认，不可更改')
+    return
+  }
   const idx = firstSubjects.value.indexOf(name)
   if (idx >= 0) {
     firstSubjects.value = firstSubjects.value.filter((s) => s !== name)
@@ -329,6 +357,7 @@ watch(
         scorePolitics: init.scorePolitics,
         scoreHistory: init.scoreHistory,
         scoreGeography: init.scoreGeography,
+        scoreTechnology: init.scoreTechnology,
       })
     } else {
       restoringData = null
@@ -349,6 +378,7 @@ watch(
         scorePolitics: undefined,
         scoreHistory: undefined,
         scoreGeography: undefined,
+        scoreTechnology: undefined,
       })
       resetSubjects()
       reformModel.value = null
@@ -361,7 +391,10 @@ watch(
 // ===== 校验 + 保存 =====
 function validate(): boolean {
   if (!form.gaokaoProvince) { ElMessage.warning('请选择高考省份'); return false }
-  if (!form.score || form.score <= 0 || form.score > 750) { ElMessage.warning('请填写正确的高考总分'); return false }
+  if (!form.score || form.score <= 0 || form.score > maxScore.value) {
+    ElMessage.warning(`请填写正确的高考总分（满分 ${maxScore.value}）`)
+    return false
+  }
   if (!form.subjectType) { ElMessage.warning('请选择科目'); return false }
   if (!form.rank || form.rank <= 0) { ElMessage.warning('请填写正确的位次'); return false }
   if (!form.batch) { ElMessage.warning('请选择填报批次'); return false }
@@ -476,6 +509,7 @@ onMounted(() => {
             <path d="M6 12v5c3 3 9 3 12 0v-5" />
           </svg>
           高考科目
+          <span v-if="subjectLocked" class="subject-locked-hint">已确认，不可更改</span>
         </label>
         <div v-if="!form.gaokaoProvince" class="subject-placeholder">请先选择省份</div>
         <div v-else-if="modelLoading" class="subject-placeholder">正在获取科目配置…</div>
@@ -491,7 +525,8 @@ onMounted(() => {
               type="button"
               class="subject-btn"
               :class="{ 'is-selected': form.subjectType === s }"
-              @click="form.subjectType = s"
+              :disabled="subjectLocked"
+              @click="selectSubject(s)"
             >
               {{ s }}
             </button>
@@ -508,7 +543,8 @@ onMounted(() => {
                   type="button"
                   class="subject-btn"
                   :class="{ 'is-selected': form.subjectType === sub }"
-                  @click="form.subjectType = sub"
+                  :disabled="subjectLocked"
+                  @click="selectSubject(sub)"
                 >
                   {{ sub }}
                 </button>
@@ -523,6 +559,7 @@ onMounted(() => {
                   type="button"
                   class="subject-btn"
                   :class="{ 'is-selected': secondSubjects.includes(sub) }"
+                  :disabled="subjectLocked"
                   @click="toggleSecondSubject(sub)"
                 >
                   {{ sub }}
@@ -539,11 +576,12 @@ onMounted(() => {
                 v-for="sub in reformModel!.subjects.first"
                 :key="sub"
                 type="button"
-                class="subject-btn"
-                :class="{ 'is-selected': firstSubjects.includes(sub) }"
-                @click="toggleFirstSubject(sub)"
-              >
-                {{ sub }}
+              class="subject-btn"
+              :class="{ 'is-selected': firstSubjects.includes(sub) }"
+              :disabled="subjectLocked"
+              @click="toggleFirstSubject(sub)"
+            >
+              {{ sub }}
               </button>
             </div>
           </div>
@@ -561,7 +599,7 @@ onMounted(() => {
             </svg>
             预估分数
           </label>
-          <el-input-number v-model="form.score" :min="0" :max="750" :controls="false" class="form-number">
+          <el-input-number v-model="form.score" :min="0" :max="maxScore" :controls="false" class="form-number">
             <template #prefix>
               <svg class="ctl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10" />
@@ -602,6 +640,10 @@ onMounted(() => {
           </el-input-number>
         </div>
       </div>
+      <!-- 标准分省份（海南）：总分满分 900，按成绩单标准分填写 -->
+      <p v-if="scoreStandardized" class="form-hint">
+        {{ form.gaokaoProvince }}为标准分，请按成绩单上的标准分填写（满分 <b>{{ maxScore }}</b>）
+      </p>
       <!-- 位次数据回溯年份提示（自动查位次的说明已移入「对应位次」label 的 tooltip 图标） -->
       <p v-if="rankDataYear && rankDataYear !== form.gaokaoYear" class="form-hint">
         位次数据基于 <b>{{ rankDataYear }}</b> 年（当年暂无，自动取最近年份），可手动输入
@@ -856,6 +898,26 @@ onMounted(() => {
   font-size: 13px;
   font-weight: 900;
   line-height: 1;
+  color: var(--sem-blue);
+}
+
+/* 选科已确认保存：置灰不可点，hover 不再给选中/交互反馈 */
+.subject-btn:disabled,
+.subject-btn.is-selected:disabled,
+.subject-btn:disabled:hover,
+.subject-btn.is-selected:disabled:hover {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+  color: #6b7280;
+  box-shadow: none;
+}
+
+.subject-locked-hint {
+  font-size: 12px;
+  font-weight: 400;
   color: var(--sem-blue);
 }
 

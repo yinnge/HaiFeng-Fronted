@@ -13,6 +13,7 @@ import {
   type GaokaoArchiveVO,
 } from '@/api/gaokao'
 import { addFavorite, removeFavorite, getFavoriteStatus } from '@/api/favorite'
+import { getMajorBriefByName } from '@/api/gaokao/brief'
 import { loadArchiveSmart } from '@/utils/gaokaoArchive'
 import { isLoggedIn } from '@haifeng/shared/utils/auth'
 import { confirmLogin } from '@/utils/loginGuide'
@@ -62,8 +63,32 @@ const searchForm = reactive({
   cityName: '',
   groupName: '',
   enrollmentCode: '',
-  subjectFilter: true,
+  majorName: '',
 })
+
+// 专业名 -> 专业目录 ID：输入标准专业名后解析，非标准名（大类/试验班）提示改用标准名。
+// 解析结果随查询一起上行，翻页复用（只在 handleSearch 重置时解析一次）。
+const resolvedCatalogMajorIds = ref<(number | string)[] | null>(null)
+
+async function resolveMajorName(): Promise<boolean> {
+  const name = searchForm.majorName.trim()
+  if (!name) {
+    resolvedCatalogMajorIds.value = null
+    return true
+  }
+  try {
+    const res = await getMajorBriefByName(name)
+    const id = res.data.data?.id
+    if (id == null) throw new Error('no id')
+    // 雪花 ID 是 string（json-bigint），保持原样传，避免 Number 丢精度
+    resolvedCatalogMajorIds.value = [id]
+    return true
+  } catch {
+    resolvedCatalogMajorIds.value = null
+    ElMessage.warning('请输入标准专业名（大类/试验班名称请填写其包含的具体专业）')
+    return false
+  }
+}
 
 // 无限滚动分批加载：每批拉取的条数（后端 size 上限 300）
 // 20 条 ≈ 首屏可视区域，翻页更快、单次请求算的安全系数也少一个数量级
@@ -362,7 +387,7 @@ async function loadGroups(reset = true) {
         cityName: searchForm.cityName || undefined,
         groupName: searchForm.groupName || undefined,
         enrollmentCode: searchForm.enrollmentCode || undefined,
-        subjectFilter: searchForm.subjectFilter,
+        catalogMajorIds: resolvedCatalogMajorIds.value ?? undefined,
         minSafetyLevel: active?.min,
         maxSafetyLevel: active?.max,
         page: pagination.page,
@@ -416,8 +441,16 @@ async function loadMoreGroups() {
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 function handleSearch() {
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
+  searchTimer = setTimeout(async () => {
     searchTimer = null
+    // 先解析专业名；非标准名直接阻止查询，避免发出一次必然为空的请求
+    if (!(await resolveMajorName())) {
+      groups.value = []
+      majors.value = []
+      pagination.total = 0
+      expandedGroupId.value = null
+      return
+    }
     loadGroups(true)
   }, 120)
 }
@@ -566,10 +599,36 @@ function openCityDrawer(name: string) {
   drawerVisible.value = true
 }
 
-// 打开专业简要信息抽屉
-function openMajorDrawer(name: string) {
-  drawerData.value = { type: 'major', name }
-  drawerVisible.value = true
+// 打开专业简要信息抽屉。
+// 大类/试验班明细（extraMajorNames 非空）：弹窗让用户选一个真实专业再跳；
+// 标准专业明细（extraMajorNames 为空）：直接用明细名。
+// 候选由 MajorRow 点击行随事件传入：同名大类在各校包含不同专业，按 name 反查会串校。
+function openMajorDrawer(name: string, extraMajorNames: string[] = []) {
+  // 候选由点击行直接传入：同名大类在各校包含不同专业，按 name 反查会串到别的学校
+  const candidates = extraMajorNames
+  if (candidates.length <= 1) {
+    drawerData.value = { type: 'major', name: candidates.length === 1 ? candidates[0] : name }
+    drawerVisible.value = true
+    return
+  }
+  majorPickSource.value = name
+  majorPickCandidates.value = candidates
+  majorPickSelected.value = candidates[0]
+  majorPickVisible.value = true
+}
+
+// 大类多候选选择弹窗状态
+const majorPickVisible = ref(false)
+const majorPickSource = ref('')
+const majorPickCandidates = ref<string[]>([])
+const majorPickSelected = ref('')
+
+function confirmMajorPick() {
+  majorPickVisible.value = false
+  if (majorPickSelected.value) {
+    drawerData.value = { type: 'major', name: majorPickSelected.value }
+    drawerVisible.value = true
+  }
 }
 
 // ===== 回到顶部：滚动超过约一屏后显示，平滑滚回页首（尊重系统 reduced-motion）=====
@@ -583,8 +642,6 @@ function scrollToTop() {
 }
 
 onMounted(() => {
-  // 每次进入页面，「仅选科匹配」默认开启（不论会员类型）
-  searchForm.subjectFilter = true
   loadArchive()
   fetchLevelDict()
   // 进入专业组查询页即清理指向已删除/禁用专业组的孤儿暂存项，使"志愿表"角标计数准确
@@ -710,20 +767,16 @@ onUnmounted(() => {
               <el-input v-model="searchForm.enrollmentCode" placeholder="搜索招生代码" clearable class="pl-10" />
             </div>
           </div>
-          <!-- 仅选科匹配：独立成列，随 items-end 与输入框底边对齐 -->
-          <el-tooltip
-            content="建议保持勾选。取消勾选后，查询结果可能包含选科要求与你不符的专业组，填报前请自行核对。"
-            placement="top"
-            :show-after="200"
-          >
-            <div class="flex items-center gap-2.5 cursor-help">
-              <el-switch v-model="searchForm.subjectFilter" class="hf-orange-switch" />
-              <span class="text-sm font-medium text-gray-600">仅选科匹配</span>
-              <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <div class="flex-1 min-w-[140px] max-w-[220px]">
+            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">专业名称</label>
+            <div class="relative">
+              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
               </svg>
+              <el-input v-model="searchForm.majorName" placeholder="标准专业名，如人工智能" clearable class="pl-10" />
             </div>
-          </el-tooltip>
+          </div>
+          <!-- 选科匹配由后端固定按档案选科过滤，不再提供关闭开关 -->
           <!-- 查询按钮：shrink-0 禁止被压缩 -->
           <button
             class="shrink-0 rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
@@ -887,7 +940,7 @@ onUnmounted(() => {
                   :is-selected="selectionStore.isMajorSelected(group.id, major.majorCode)"
                   :is-masked="group.masked"
                   @toggle-select="toggleMajorSelection(group, major)"
-                  @click-major="openMajorDrawer"
+                  @click-major="openMajorDrawer($event, major.extraMajorNames)"
                 />
               </div>
             </Transition>
@@ -1019,6 +1072,30 @@ onUnmounted(() => {
       v-model:visible="drawerVisible"
       :data="drawerData"
     />
+
+    <!-- 招生大类多候选：让用户选一个真实专业再打开简要信息抽屉 -->
+    <el-dialog
+      v-model="majorPickVisible"
+      :title="`「${majorPickSource}」包含以下专业`"
+      width="420px"
+      align-center
+    >
+      <p class="text-xs text-gray-500 mb-3">该招生大类并非标准专业，请选择一个具体专业查看信息</p>
+      <el-radio-group v-model="majorPickSelected" class="flex flex-col gap-2">
+        <el-radio
+          v-for="opt in majorPickCandidates"
+          :key="opt"
+          :value="opt"
+          class="!h-auto !items-start !py-1.5"
+        >
+          {{ opt }}
+        </el-radio>
+      </el-radio-group>
+      <template #footer>
+        <el-button @click="majorPickVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmMajorPick">查看</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

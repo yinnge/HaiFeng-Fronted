@@ -2,8 +2,6 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useUserStore } from '@/store/modules/user'
-import { useRechargeDialog } from '@/composables/useRechargeDialog'
 import { useSelectionStore } from '@/store/modules/selection'
 import {
   getDefaultLimits,
@@ -15,19 +13,14 @@ import {
 } from '@/api/wish-plan'
 
 const router = useRouter()
-const userStore = useUserStore()
-const recharge = useRechargeDialog()
 const selectionStore = useSelectionStore()
 
 const loading = ref(false)
 const plans = ref<WishPlanListVO[]>([])
 const limits = ref<WishPlanLimitVO | null>(null)
 
-const MAX_PLANS: Record<string, number> = {
-  normal: 2,
-  pro: 10,
-  vip: 20,
-}
+/** 所有会员类型统一最多 1 张志愿表（与后端 WishPlanServiceImpl.getMaxPlans 对齐） */
+const MAX_PLANS = 1
 
 const levelColors: Record<string, string> = {
   搏: '#ef4444',
@@ -45,7 +38,7 @@ const levelBgColors: Record<string, string> = {
   垫: 'rgba(59,130,246,0.08)',
 }
 
-const maxPlans = MAX_PLANS[userStore.userInfo?.memberType || 'normal'] || 1
+const maxPlans = MAX_PLANS
 const isAtLimit = plans.value.length >= maxPlans
 
 onMounted(async () => {
@@ -66,14 +59,7 @@ async function handleCreate() {
   await selectionStore.pruneInvalidSelections()
 
   if (plans.value.length >= maxPlans) {
-    const typeName = userStore.userInfo?.memberType === 'vip' ? 'VIP' : '普通'
-    ElMessageBox.confirm(
-      `当前${typeName}会员最多允许 ${maxPlans} 个志愿表，请删除旧方案或升级会员`,
-      '已达上限',
-      { confirmButtonText: '立即升级', cancelButtonText: '取消', type: 'warning' }
-    ).then(() => {
-      recharge.open()
-    }).catch(() => {})
+    ElMessage.warning(`最多只能创建 ${maxPlans} 个志愿表，请先删除原方案后再新建`)
     return
   }
 
@@ -179,11 +165,7 @@ function goBack() {
           <h1 class="text-2xl font-bold text-gray-800">我的志愿表</h1>
           <p class="text-sm text-gray-500 mt-1">管理你的志愿方案，一键导出</p>
           <div class="mt-3 inline-flex items-center gap-2 text-sm">
-            <span class="text-gray-500">升级会员可提升创建志愿表的次数上限（普通 2 / VIP 20）</span>
-            <button
-              class="text-brand-orange font-medium hover:underline whitespace-nowrap"
-              @click="recharge.open()"
-            >立即升级 ›</button>
+            <span class="text-gray-500">每个账号最多创建 1 个志愿表，删除原方案后可重新创建</span>
           </div>
         </div>
         <button

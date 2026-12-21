@@ -142,6 +142,7 @@ const cardClass = computed(() => {
           </span>
           <span class="pill pill-blue text-xs tip" data-tip="省招代码">{{ group.enrollmentCode }}</span>
           <span class="pill pill-gold text-xs tip" data-tip="专业组代码">{{ group.groupCode }}</span>
+          <span v-if="group.subjectType" class="pill pill-orange text-xs tip" data-tip="科类">{{ group.subjectType }}</span>
         </div>
 
         <div class="mt-2.5 flex items-center gap-3 text-sm text-gray-500">
