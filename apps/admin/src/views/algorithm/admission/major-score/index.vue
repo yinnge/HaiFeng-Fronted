@@ -21,6 +21,7 @@ import type {
   AdmissionMajorScoreAddDTO,
   ScoreHistoryItem,
 } from '@/types/algorithm/admission'
+import { GROUP_SUBJECT_OPTIONS } from '@/types/algorithm/admission/group'
 
 const route = useRoute()
 const loading = ref(false)
@@ -48,6 +49,13 @@ const fetchConstraintOptions = async () => {
 
 const groupOptions = ref<{ id: string; label: string; year: number }[]>([])
 const educationLevelOptions = ['本科', '专科']
+const requirementTypeOptions = ['不限', '2选1', '3选1', '必选1', '必选2', '必选3']
+
+/** 选科要求展示：与专业组列表同口径 */
+const formatSubjects = (subjects: string[] | null | undefined, requirementType: string | null | undefined) => {
+  if (!subjects || subjects.length === 0) return requirementType || '不限'
+  return `${requirementType || '不限'}:${subjects.join('、')}`
+}
 
 const queryParams = reactive<AdmissionMajorScoreQueryDTO>({
   page: 1,
@@ -56,6 +64,7 @@ const queryParams = reactive<AdmissionMajorScoreQueryDTO>({
   majorCode: '',
   majorName: '',
   educationLevel: '',
+  requirementType: '',
   isDeleted: undefined,
 })
 
@@ -75,6 +84,8 @@ const formData = reactive<AdmissionMajorScoreAddDTO>({
   duration: '',
   tuition: '',
   description: '',
+  subjects: [],
+  requirementType: '不限',
   admissionCount: 0,
   minScore: 0,
   minRank: 0,
@@ -136,6 +147,7 @@ const fetchData = async () => {
     if (queryParams.majorCode) params.majorCode = queryParams.majorCode
     if (queryParams.majorName) params.majorName = queryParams.majorName
     if (queryParams.educationLevel) params.educationLevel = queryParams.educationLevel
+    if (queryParams.requirementType) params.requirementType = queryParams.requirementType
     const res = await getMajorScorePage(params as AdmissionMajorScoreQueryDTO)
     if (res.data.code === 200) {
       tableData.value = res.data.data.records
@@ -160,6 +172,7 @@ const handleReset = () => {
   queryParams.majorCode = ''
   queryParams.majorName = ''
   queryParams.educationLevel = ''
+  queryParams.requirementType = ''
   queryParams.isDeleted = undefined
   queryParams.page = 1
   fetchData()
@@ -195,6 +208,8 @@ const resetFormData = () => {
   formData.duration = ''
   formData.tuition = ''
   formData.description = ''
+  formData.subjects = []
+  formData.requirementType = '不限'
   formData.admissionCount = 0
   formData.minScore = 0
   formData.minRank = 0
@@ -241,6 +256,8 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.maxScore = latestHistory?.maxScore ?? 0
           formData.maxRank = latestHistory?.maxRank ?? 0
           formData.constraints = d.constraints || []
+          formData.subjects = d.subjects || []
+          formData.requirementType = d.requirementType || '不限'
           // 加载全部年度分数到表单（支持多条，可新增/删除）
           scoreInfos.value = d.history && d.history.length > 0
             ? d.history.map((h: any) => ({
@@ -300,6 +317,8 @@ const handleSubmit = async () => {
     duration: formData.duration || undefined,
     tuition: formData.tuition || undefined,
     description: formData.description || undefined,
+    subjects: formData.subjects && formData.subjects.length > 0 ? formData.subjects : undefined,
+    requirementType: formData.requirementType || '不限',
     constraints: formData.constraints && formData.constraints.length > 0 ? formData.constraints : undefined,
     history: historyPayload,
   }
@@ -444,19 +463,19 @@ onMounted(() => {
         <div class="filter-fields">
           <el-form :model="queryParams" inline>
             <el-row :gutter="16" class="w-full">
-              <el-col :span="6">
+              <el-col :span="5">
                 <el-form-item label="所属专业组" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.groupId" placeholder="请选择" clearable filterable style="width: 100%;">
                     <el-option v-for="g in groupOptions" :key="g.id" :label="g.label" :value="g.id" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :span="5">
                 <el-form-item label="专业对应代码" style="width: 100%; margin-bottom: 16px;">
                   <el-input v-model="queryParams.majorCode" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :span="5">
                 <el-form-item label="专业名称" style="width: 100%; margin-bottom: 16px;">
                   <el-input v-model="queryParams.majorName" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
@@ -465,6 +484,13 @@ onMounted(() => {
                 <el-form-item label="层次" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.educationLevel" placeholder="全部" clearable style="width: 100%;">
                     <el-option v-for="e in educationLevelOptions" :key="e" :label="e" :value="e" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="3">
+                <el-form-item label="选科类型" style="width: 100%; margin-bottom: 16px;">
+                  <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
+                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
                   </el-select>
                 </el-form-item>
               </el-col>
@@ -520,6 +546,11 @@ onMounted(() => {
         <el-table-column prop="majorCode" label="专业对应代码" min-width="120" />
         <el-table-column prop="majorName" label="专业名称" min-width="160" show-overflow-tooltip />
         <el-table-column prop="educationLevel" label="层次" min-width="80" />
+        <el-table-column label="选科要求" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="text-xs">{{ formatSubjects(row.subjects, row.requirementType) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="最新年份" min-width="80">
           <template #default="{ row }">
             {{ row.history && row.history.length > 0 ? row.history[row.history.length - 1].year : '-' }}
@@ -586,6 +617,7 @@ onMounted(() => {
                 <el-descriptions-item label="专业对应代码">{{ detailData.majorCode }}</el-descriptions-item>
                 <el-descriptions-item label="专业名称">{{ detailData.majorName }}</el-descriptions-item>
                 <el-descriptions-item label="层次">{{ detailData.educationLevel || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="选科要求">{{ formatSubjects(detailData.subjects, detailData.requirementType) }}</el-descriptions-item>
                 <el-descriptions-item label="学制">{{ detailData.duration || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="学费">{{ detailData.tuition || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="状态">
@@ -665,6 +697,29 @@ onMounted(() => {
               <el-col :span="8">
                 <el-form-item label="学费" class="dialog-form-item">
                   <el-input v-model="formData.tuition" placeholder="如：5000元/年" maxlength="50" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="选科类型" class="dialog-form-item">
+                  <el-select v-model="formData.requirementType" placeholder="请选择" clearable style="width: 100%;">
+                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="16">
+                <el-form-item label="选科科目" class="dialog-form-item">
+                  <el-select
+                    v-model="formData.subjects"
+                    multiple
+                    filterable
+                    placeholder="请选择科目（为空则表示不限）"
+                    style="width: 100%;"
+                  >
+                    <el-option v-for="s in GROUP_SUBJECT_OPTIONS" :key="s" :label="s" :value="s" />
+                  </el-select>
+                  <div class="form-tip">选科要求按明细维护，保存后专业组自动取并集；科目数与选科类型须一致</div>
                 </el-form-item>
               </el-col>
             </el-row>

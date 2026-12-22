@@ -62,6 +62,8 @@ export interface AdmissionGroupVO {
   subjectType?: string | null
   groupCode: string
   groupName: string
+  /** 招生类型（字典中文值；“普通”由前端决定是否隐藏） */
+  planType?: string | null
   subjects: string[]
   requirementType: string
   description: string
@@ -87,6 +89,9 @@ export interface AdmissionMajorVO {
   tuition: string
   description: string
   constraints: string[]
+  /** 明细级选科要求（独立于专业组并集） */
+  subjects: string[]
+  requirementType: string
   historyScores: YearScoreVO[]
 }
 
@@ -240,13 +245,20 @@ export const getGroupPage = (
     enrollmentCode?: string
     /** 按专业名查组：需先解析成专业目录 ID 列表再传入（雪花 ID 用 string 避免精度丢失） */
     catalogMajorIds?: (number | string)[]
+    /** 招生类型多选：同一字段内任一命中（OR），与其它条件 AND */
+    planTypes?: string[]
     minSafetyLevel?: number
     maxSafetyLevel?: number
     page?: number
     size?: number
   } & GuestArchiveParams,
   signal?: AbortSignal
-) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, { params, signal })
+) => request.get<R<PageResult<AdmissionGroupVO>>>(`${ADMISSION_PREFIX}/group/page`, {
+  params,
+  signal,
+  // 数组参数使用重复 key（planTypes=A&planTypes=B），避免 Spring 无法绑定 [] 后缀
+  paramsSerializer: { indexes: null },
+})
 
 /**
  * 我的收藏专业组：后端按当前登录用户查收藏表并复用档案计算安全系数，按收藏时间倒序。
@@ -261,6 +273,10 @@ export interface FavoriteGroupsVO {
 
 export const getFavoriteGroups = (params: GuestArchiveParams) =>
   request.get<R<FavoriteGroupsVO>>(`${ADMISSION_PREFIX}/group/favorites`, { params })
+
+/** 招生类型筛选下拉选项：后端返回启用中的字典值（按 sort_order 排序） */
+export const getPlanTypeOptions = () =>
+  request.get<R<string[]>>(`${ADMISSION_PREFIX}/plan-type-options`)
 
 export const getMajorPage = (
   params: {

@@ -53,6 +53,32 @@ const restrictionText = computed(() => {
   const list = props.major.constraints || []
   return list.join('，')
 })
+
+/** 明细级选科要求文案：与 GroupRow 同口径，无选科要求时不展示 */
+const requirementText = computed(() => {
+  const type = props.major.requirementType || ''
+  const list = props.major.subjects || []
+  if ((!type || type === '不限') && list.length === 0) return ''
+  if (!type || type === '不限') return list.join('、')
+  const wrap = (s: string) => `【${s}】`
+  const must = type.match(/^必选(\d+)$/)
+  if (must) {
+    const n = parseInt(must[1], 10)
+    const picked = list.slice(0, n)
+    if (picked.length === 0) return type
+    return n <= 1 ? `必选${wrap(picked[0])}` : `${picked.map(wrap).join('和')}必选`
+  }
+  const pick = type.match(/^(\d+)选(\d+)$/)
+  if (pick) {
+    const m = parseInt(pick[1], 10)
+    const n = parseInt(pick[2], 10)
+    const picked = list.slice(0, m)
+    if (picked.length === 0) return type
+    const cn = ['零', '一', '二', '三', '四', '五', '六'][n] || String(n)
+    return `${picked.map(wrap).join('和')}选${cn}`
+  }
+  return type
+})
 </script>
 
 <template>
@@ -110,6 +136,10 @@ const restrictionText = computed(() => {
       <!-- 条件限制：红色字体贴底，有才展示 -->
       <div v-if="restrictionText" class="mt-2 text-xs text-red-500 leading-relaxed">
         限制：{{ restrictionText }}
+      </div>
+      <!-- 明细级选科要求：有才展示 -->
+      <div v-if="requirementText" class="mt-1.5 text-xs text-orange-600 leading-relaxed">
+        选科：{{ requirementText }}
       </div>
     </div>
 

@@ -14,14 +14,16 @@ import {
   preValidateGroupExcel,
   recalcAllGroups,
 } from '@/api/algorithm/admission/group'
+import { getPlanTypeOptions } from '@/api/algorithm/admission/plan-type'
 import { getUniversityPage } from '@/api/university/info'
 import type {
   AdmissionGroupListVO,
   AdmissionGroupDetailVO,
   AdmissionGroupQueryDTO,
   AdmissionGroupAddDTO,
+  PlanTypeDictListVO,
 } from '@/types/algorithm/admission'
-import { GROUP_SUBJECT_TYPE_OPTIONS, GROUP_SUBJECT_OPTIONS } from '@/types/algorithm/admission/group'
+import { GROUP_SUBJECT_TYPE_OPTIONS } from '@/types/algorithm/admission/group'
 import type { AxiosResponse } from 'axios'
 import type { R } from '@haifeng/shared'
 
@@ -50,8 +52,22 @@ const queryParams = reactive<AdmissionGroupQueryDTO>({
   enrollmentCode: '',
   groupCode: '',
   groupName: '',
+  planType: '',
   isDeleted: undefined,
 })
+
+const planTypeOptions = ref<PlanTypeDictListVO[]>([])
+
+const fetchPlanTypeOptions = async () => {
+  try {
+    const res = await getPlanTypeOptions()
+    if (res.data.code === 200) {
+      planTypeOptions.value = res.data.data || []
+    }
+  } catch {
+    planTypeOptions.value = []
+  }
+}
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'detail' | 'add' | 'edit'>('detail')
@@ -69,8 +85,7 @@ const formData = reactive<AdmissionGroupAddDTO>({
   enrollmentCode: '',
   groupCode: '',
   groupName: '',
-  subjects: [],
-  requirementType: '',
+  planType: '',
   description: '',
 })
 
@@ -136,6 +151,7 @@ const fetchData = async () => {
     if (queryParams.enrollmentCode) params.enrollmentCode = queryParams.enrollmentCode
     if (queryParams.groupCode) params.groupCode = queryParams.groupCode
     if (queryParams.groupName) params.groupName = queryParams.groupName
+    if (queryParams.planType) params.planType = queryParams.planType
     const res = await getGroupPage(params as AdmissionGroupQueryDTO)
     if (res.data.code === 200) {
       tableData.value = res.data.data.records
@@ -164,6 +180,7 @@ const handleReset = () => {
   queryParams.enrollmentCode = ''
   queryParams.groupCode = ''
   queryParams.groupName = ''
+  queryParams.planType = ''
   queryParams.isDeleted = undefined
   queryParams.page = 1
   fetchData()
@@ -193,8 +210,7 @@ const resetFormData = () => {
   formData.enrollmentCode = ''
   formData.groupCode = ''
   formData.groupName = ''
-  formData.subjects = []
-  formData.requirementType = ''
+  formData.planType = ''
   formData.description = ''
 }
 
@@ -208,6 +224,7 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
     detailData.value = null
     universityOptions.value = []
     fetchUniversityOptions()
+    fetchPlanTypeOptions()
   } else if ((mode === 'edit' || mode === 'detail') && id) {
     formLoading.value = true
     try {
@@ -224,8 +241,8 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.enrollmentCode = d.enrollmentCode || ''
           formData.groupCode = d.groupCode
           formData.groupName = d.groupName || ''
-          formData.subjects = d.subjects || []
-          formData.requirementType = d.requirementType
+          formData.planType = d.planType || ''
+          await fetchPlanTypeOptions()
           formData.description = d.description || ''
           // 用当前院校名预搜索，并兜底把当前值塞进选项，避免下拉显示空白
           universityOptions.value = []
@@ -255,6 +272,10 @@ const handleSubmit = async () => {
     ElMessage.warning('请选择科类')
     return
   }
+  if (!formData.planType) {
+    ElMessage.warning('请选择招生类型')
+    return
+  }
 
   try {
     let res: any
@@ -263,8 +284,6 @@ const handleSubmit = async () => {
         ...formData,
         enrollmentCode: formData.enrollmentCode || undefined,
         groupName: formData.groupName || undefined,
-        subjects: formData.subjects && formData.subjects.length > 0 ? formData.subjects : undefined,
-        requirementType: formData.requirementType || undefined,
         description: formData.description || undefined,
       })
     } else if (dialogMode.value === 'edit' && currentId.value) {
@@ -272,8 +291,6 @@ const handleSubmit = async () => {
         ...formData,
         enrollmentCode: formData.enrollmentCode || undefined,
         groupName: formData.groupName || undefined,
-        subjects: formData.subjects && formData.subjects.length > 0 ? formData.subjects : undefined,
-        requirementType: formData.requirementType || undefined,
         description: formData.description || undefined,
       })
     } else {
@@ -442,6 +459,7 @@ const formatSubjects = (subjects: string[], requirementType: string) => {
 
 onMounted(() => {
   fetchData()
+  fetchPlanTypeOptions()
 })
 </script>
 
@@ -467,12 +485,12 @@ onMounted(() => {
         <div class="filter-fields">
           <el-form :model="queryParams" inline>
             <el-row :gutter="16" class="w-full">
-              <el-col :span="8">
+              <el-col :span="7">
                 <el-form-item label="大学名称" style="width: 100%; margin-bottom: 16px;">
                   <el-input v-model="queryParams.universityName" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="4">
+              <el-col :span="3">
                 <el-form-item label="年份" style="width: 100%; margin-bottom: 16px;">
                   <el-input-number v-model="queryParams.year" :min="2000" :max="2100" :step="1" controls-position="right" style="width: 100%;" />
                 </el-form-item>
@@ -484,38 +502,45 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :span="4">
                 <el-form-item label="科类" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.subjectType" placeholder="全部" clearable style="width: 100%;">
                     <el-option v-for="t in GROUP_SUBJECT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="7">
-                <el-form-item label="选科类型" style="width: 100%; margin-bottom: 16px;">
-                  <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
-                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
+              <el-col :span="5">
+                <el-form-item label="招生类型" style="width: 100%; margin-bottom: 16px;">
+                  <el-select v-model="queryParams.planType" placeholder="全部" clearable filterable style="width: 100%;">
+                    <el-option v-for="item in planTypeOptions" :key="item.id" :label="item.planType" :value="item.planType" />
                   </el-select>
                 </el-form-item>
               </el-col>
             </el-row>
             <el-row :gutter="16" class="w-full">
-              <el-col :span="6">
+              <el-col :span="5">
+                <el-form-item label="选科类型" style="width: 100%; margin-bottom: 0;">
+                  <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
+                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="5">
                 <el-form-item label="省招代码" style="width: 100%; margin-bottom: 0;">
                   <el-input v-model="queryParams.enrollmentCode" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :span="5">
                 <el-form-item label="专业组代码" style="width: 100%; margin-bottom: 0;">
                   <el-input v-model="queryParams.groupCode" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :span="5">
                 <el-form-item label="专业组名称" style="width: 100%; margin-bottom: 0;">
                   <el-input v-model="queryParams.groupName" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :span="4">
                 <el-form-item label="状态" style="width: 100%; margin-bottom: 0;">
                   <el-select v-model="queryParams.isDeleted" placeholder="全部" clearable style="width: 100%;">
                     <el-option label="启用" :value="false" />
@@ -549,7 +574,7 @@ onMounted(() => {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>校验Excel</span>
       </button>
-      <button class="custom-btn outline-btn" @click="handleImport">
+      <button class="custom-btn outline-btn" title="Excel 表格需包含「招生类型」列，且值必须为招生类型字典中启用项" @click="handleImport">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span>导入Excel</span>
       </button>
@@ -584,6 +609,11 @@ onMounted(() => {
         <el-table-column prop="enrollmentCode" label="省招代码" min-width="110" />
         <el-table-column prop="groupCode" label="专业组代码" min-width="100" />
         <el-table-column prop="groupName" label="专业组名称" min-width="130" show-overflow-tooltip />
+        <el-table-column label="招生类型" min-width="110" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span :class="row.planType ? '' : 'text-muted'">{{ row.planType || '未分类' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="选科要求" min-width="160">
           <template #default="{ row }">
             <span class="text-xs">{{ formatSubjects(row.subjects, row.requirementType) }}</span>
@@ -644,6 +674,7 @@ onMounted(() => {
                 <el-descriptions-item label="省招代码">{{ detailData.enrollmentCode || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="专业组代码">{{ detailData.groupCode }}</el-descriptions-item>
                 <el-descriptions-item label="专业组名称">{{ detailData.groupName || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="招生类型" :span="2">{{ detailData.planType || '未分类' }}</el-descriptions-item>
                 <el-descriptions-item label="选科要求" :span="2">
                   {{ formatSubjects(detailData.subjects, detailData.requirementType) }}
                 </el-descriptions-item>
@@ -761,6 +792,21 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
+              <el-col :span="12">
+                <el-form-item label="招生类型" required class="dialog-form-item">
+                  <el-select
+                    v-model="formData.planType"
+                    placeholder="请选择招生类型"
+                    filterable
+                    style="width: 100%;"
+                  >
+                    <template #empty>
+                      <div class="text-xs text-gray-400 py-2">暂无启用中的招生类型，请先在「招生类型字典」新增</div>
+                    </template>
+                    <el-option v-for="item in planTypeOptions" :key="item.id" :label="item.planType" :value="item.planType" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
             </el-row>
             <el-row :gutter="16">
               <el-col :span="12">
@@ -774,30 +820,8 @@ onMounted(() => {
                 </el-form-item>
               </el-col>
             </el-row>
-            <el-row :gutter="16">
-              <el-col :span="12">
-                <el-form-item label="省招代码" class="dialog-form-item">
-                  <el-input v-model="formData.enrollmentCode" placeholder="请输入" maxlength="30" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="选科类型" class="dialog-form-item">
-                  <el-select v-model="formData.requirementType" placeholder="请选择" clearable style="width: 100%;">
-                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-form-item label="科目" class="dialog-form-item">
-              <el-select
-                v-model="formData.subjects"
-                multiple
-                filterable
-                placeholder="请选择科目（为空则表示不限）"
-                style="width: 100%;"
-              >
-                <el-option v-for="s in GROUP_SUBJECT_OPTIONS" :key="s" :label="s" :value="s" />
-              </el-select>
+            <el-form-item label="省招代码" class="dialog-form-item">
+              <el-input v-model="formData.enrollmentCode" placeholder="请输入" maxlength="30" />
             </el-form-item>
             <el-form-item label="专业组简介" class="dialog-form-item">
               <el-input v-model="formData.description" type="textarea" :rows="3" maxlength="2000" show-word-limit />
@@ -819,6 +843,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.text-muted {
+  color: #9ca3af;
+}
 .page-wrap {
   background: linear-gradient(180deg, rgba(255,247,237,0.5) 0%, #fff 100%);
   min-height: calc(100vh - 60px);

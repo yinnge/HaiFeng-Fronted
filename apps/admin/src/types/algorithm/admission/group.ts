@@ -17,6 +17,7 @@ export interface AdmissionGroupListVO {
   enrollmentCode: string | null
   groupCode: string
   groupName: string | null
+  planType: string | null
   subjects: string[]
   requirementType: string
   majorCount: number
@@ -40,6 +41,7 @@ export interface AdmissionGroupDetailVO {
   enrollmentCode: string | null
   groupCode: string
   groupName: string | null
+  planType: string | null
   subjects: string[]
   requirementType: string
   description: string | null
@@ -79,6 +81,8 @@ export interface AdmissionGroupQueryDTO {
   enrollmentCode?: string
   groupCode?: string
   groupName?: string
+  /** 招生类型（精确匹配） */
+  planType?: string
   isDeleted?: boolean
 }
 
@@ -92,8 +96,8 @@ export interface AdmissionGroupAddDTO {
   enrollmentCode?: string
   groupCode: string
   groupName?: string
-  subjects?: string[]
-  requirementType?: string
+  /** 招生类型（必填，必须是启用中的字典值） */
+  planType: string
   description?: string
 }
 

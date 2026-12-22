@@ -4,6 +4,9 @@ export interface AdmissionMajorScoreListVO {
   majorCode: string
   majorName: string
   educationLevel: string | null
+  /** 选科要求（由专业明细维护，专业组取并集展示） */
+  subjects: string[]
+  requirementType: string
   history: Array<{
     year: number
     admissionCount: number | null
@@ -27,6 +30,8 @@ export interface AdmissionMajorScoreDetailVO {
   duration: string | null
   tuition: string | null
   description: string | null
+  subjects: string[]
+  requirementType: string
   history: Array<{
     year: number
     admissionCount: number | null
@@ -50,6 +55,7 @@ export interface AdmissionMajorScoreQueryDTO {
   majorCode?: string
   majorName?: string
   educationLevel?: string
+  requirementType?: string
   isDeleted?: boolean
 }
 
@@ -74,6 +80,8 @@ export interface AdmissionMajorScoreAddDTO {
   duration?: string
   tuition?: string
   description?: string
+  subjects?: string[]
+  requirementType?: string
   admissionCount?: number
   minScore?: number
   minRank?: number
