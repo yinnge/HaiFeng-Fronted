@@ -30,26 +30,13 @@ const provinceOptions = [
   '浙江','安徽','福建','江西','山东','河南','湖北','湖南','广东','广西',
   '海南','重庆','四川','贵州','云南','西藏','陕西','甘肃','青海','宁夏','新疆',
 ]
-const volunteerModeOptions = [
-  { label: '平行志愿', value: 'PARALLEL' },
-  { label: '顺序志愿', value: 'SEQUENTIAL' },
-  { label: '单志愿', value: 'SINGLE' },
-]
-const stageOptions = ['A', 'B', 'C']
-const lineTypeOptions = ['本科线', '特控线', '专科线']
-
-const volunteerModeLabel = (value: string) =>
-  volunteerModeOptions.find((item) => item.value === value)?.label || value
 
 const queryParams = reactive<GaokaoBatchQueryDTO>({
   page: 1,
   size: 10,
   province: undefined,
   year: undefined,
-  batchCode: undefined,
-  stage: undefined,
   batchName: undefined,
-  volunteerMode: undefined,
   eligibilityLineType: undefined,
   isDeleted: null,
 })
@@ -64,13 +51,8 @@ const detailData = ref<GaokaoBatchDetailVO | null>(null)
 const formData = reactive<GaokaoBatchAddDTO>({
   province: '',
   year: new Date().getFullYear(),
-  batchCode: '',
-  stage: null,
   batchName: '',
-  volunteerMode: 'PARALLEL',
-  groupCount: null,
-  eligibilityLineType: '本科线',
-  sortNo: null,
+  eligibilityLineType: '',
 })
 
 const fetchData = async () => {
@@ -79,10 +61,7 @@ const fetchData = async () => {
     const params: Record<string, any> = { page: queryParams.page, size: queryParams.size }
     if (queryParams.province) params.province = queryParams.province
     if (queryParams.year !== undefined && queryParams.year !== null) params.year = queryParams.year
-    if (queryParams.batchCode) params.batchCode = queryParams.batchCode
-    if (queryParams.stage) params.stage = queryParams.stage
     if (queryParams.batchName) params.batchName = queryParams.batchName
-    if (queryParams.volunteerMode) params.volunteerMode = queryParams.volunteerMode
     if (queryParams.eligibilityLineType) params.eligibilityLineType = queryParams.eligibilityLineType
     if (queryParams.isDeleted !== null && queryParams.isDeleted !== undefined) params.isDeleted = queryParams.isDeleted
     const res = await getBatchPage(params as GaokaoBatchQueryDTO)
@@ -107,10 +86,7 @@ const handleSearch = () => {
 const handleReset = () => {
   queryParams.province = undefined
   queryParams.year = undefined
-  queryParams.batchCode = undefined
-  queryParams.stage = undefined
   queryParams.batchName = undefined
-  queryParams.volunteerMode = undefined
   queryParams.eligibilityLineType = undefined
   queryParams.isDeleted = null
   queryParams.page = 1
@@ -135,13 +111,8 @@ const handleSelectionChange = (selection: GaokaoBatchListVO[]) => {
 const resetFormData = () => {
   formData.province = ''
   formData.year = new Date().getFullYear()
-  formData.batchCode = ''
-  formData.stage = null
   formData.batchName = ''
-  formData.volunteerMode = 'PARALLEL'
-  formData.groupCount = null
-  formData.eligibilityLineType = '本科线'
-  formData.sortNo = null
+  formData.eligibilityLineType = ''
 }
 
 const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
@@ -149,7 +120,7 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
   currentId.value = id || null
 
   if (mode === 'add') {
-    dialogTitle.value = '新增批次'
+    dialogTitle.value = '新增批次映射'
     resetFormData()
     detailData.value = null
   } else if ((mode === 'edit' || mode === 'detail') && id) {
@@ -159,18 +130,13 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
       if (res.data.code === 200) {
         const d = res.data.data
         if (mode === 'edit') {
-          dialogTitle.value = '修改批次'
+          dialogTitle.value = '修改批次映射'
           formData.province = d.province
           formData.year = d.year
-          formData.batchCode = d.batchCode
-          formData.stage = d.stage
           formData.batchName = d.batchName
-          formData.volunteerMode = d.volunteerMode
-          formData.groupCount = d.groupCount
           formData.eligibilityLineType = d.eligibilityLineType
-          formData.sortNo = d.sortNo
         } else {
-          dialogTitle.value = '批次详情'
+          dialogTitle.value = '批次映射详情'
           detailData.value = d
         }
       }
@@ -185,25 +151,17 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
 }
 
 const handleSubmit = async () => {
-  if (!formData.province || !formData.year || !formData.batchCode || !formData.batchName
-      || !formData.volunteerMode || !formData.eligibilityLineType) {
+  if (!formData.province || !formData.year || !formData.batchName || !formData.eligibilityLineType) {
     ElMessage.warning('请填写完整信息（带 * 字段）')
     return
-  }
-
-  const payload: GaokaoBatchAddDTO = {
-    ...formData,
-    stage: formData.stage || null,
-    groupCount: formData.groupCount ?? null,
-    sortNo: formData.sortNo ?? null,
   }
 
   try {
     let res: any
     if (dialogMode.value === 'add') {
-      res = await addBatch(payload)
+      res = await addBatch({ ...formData })
     } else if (dialogMode.value === 'edit' && currentId.value) {
-      res = await updateBatch(currentId.value, payload)
+      res = await updateBatch(currentId.value, { ...formData })
     } else {
       return
     }
@@ -224,7 +182,7 @@ const handleToggleStatus = async (row: GaokaoBatchListVO) => {
   const newStatus = !row.isDeleted
   const actionText = newStatus ? '禁用' : '启用'
   try {
-    await ElMessageBox.confirm(`确认要${actionText}该批次吗？`, '提示')
+    await ElMessageBox.confirm(`确认要${actionText}该批次映射吗？`, '提示')
   } catch {
     return
   }
@@ -349,7 +307,7 @@ onMounted(() => {
 
     <div class="page-header">
       <div class="page-title">批次字典管理</div>
-      <div class="page-subtitle">维护各省份各年份的高考批次及对应资格线类型</div>
+      <div class="page-subtitle">维护省份年份下批次名称与资格线类型的映射关系</div>
     </div>
 
     <div class="search-card">
@@ -364,26 +322,11 @@ onMounted(() => {
           <el-form-item label="年份">
             <el-input-number v-model="queryParams.year" :min="2000" :max="2100" :step="1" controls-position="right" :value-on-clear="undefined" style="width: 130px;" />
           </el-form-item>
-          <el-form-item label="批次编码">
-            <el-input v-model="queryParams.batchCode" placeholder="全部" clearable style="width: 140px;" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="分段">
-            <el-select v-model="queryParams.stage" placeholder="全部" clearable style="width: 100px;">
-              <el-option v-for="s in stageOptions" :key="s" :label="s" :value="s" />
-            </el-select>
-          </el-form-item>
           <el-form-item label="批次名称">
-            <el-input v-model="queryParams.batchName" placeholder="全部" clearable style="width: 150px;" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="志愿模式">
-            <el-select v-model="queryParams.volunteerMode" placeholder="全部" clearable style="width: 130px;">
-              <el-option v-for="m in volunteerModeOptions" :key="m.value" :label="m.label" :value="m.value" />
-            </el-select>
+            <el-input v-model="queryParams.batchName" placeholder="全部" clearable style="width: 160px;" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="资格线类型">
-            <el-select v-model="queryParams.eligibilityLineType" placeholder="全部" clearable filterable allow-create style="width: 130px;">
-              <el-option v-for="t in lineTypeOptions" :key="t" :label="t" :value="t" />
-            </el-select>
+            <el-input v-model="queryParams.eligibilityLineType" placeholder="全部" clearable style="width: 140px;" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="queryParams.isDeleted" placeholder="全部" clearable style="width: 110px;">
@@ -412,25 +355,12 @@ onMounted(() => {
       <div class="custom-table">
         <el-table :data="tableData" v-loading="loading" stripe @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="50" />
-          <el-table-column prop="province" label="省份" min-width="90" />
-          <el-table-column prop="year" label="年份" min-width="80">
+          <el-table-column prop="province" label="省份" min-width="100" />
+          <el-table-column prop="year" label="年份" min-width="90">
             <template #default="{ row }"><span class="code-text">{{ row.year }}</span></template>
           </el-table-column>
-          <el-table-column prop="batchCode" label="批次编码" min-width="140" />
-          <el-table-column prop="stage" label="分段" min-width="70">
-            <template #default="{ row }">{{ row.stage ?? '-' }}</template>
-          </el-table-column>
-          <el-table-column prop="batchName" label="批次名称" min-width="160" />
-          <el-table-column prop="volunteerMode" label="志愿模式" min-width="100">
-            <template #default="{ row }">{{ volunteerModeLabel(row.volunteerMode) }}</template>
-          </el-table-column>
-          <el-table-column prop="groupCount" label="专业组数" min-width="90">
-            <template #default="{ row }">{{ row.groupCount ?? '-' }}</template>
-          </el-table-column>
-          <el-table-column prop="eligibilityLineType" label="资格线类型" min-width="120" />
-          <el-table-column prop="sortNo" label="排序" min-width="70">
-            <template #default="{ row }">{{ row.sortNo ?? '-' }}</template>
-          </el-table-column>
+          <el-table-column prop="batchName" label="批次名称" min-width="180" />
+          <el-table-column prop="eligibilityLineType" label="资格线类型" min-width="140" />
           <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <span :class="row.isDeleted ? 'status-tag status-disabled' : 'status-tag status-enabled'">
@@ -464,22 +394,17 @@ onMounted(() => {
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="760px" :close-on-click-modal="false" class="uni-dialog">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="620px" :close-on-click-modal="false" class="uni-dialog">
       <div v-loading="formLoading">
         <template v-if="dialogMode === 'detail' && detailData">
           <el-descriptions :column="2" border>
             <el-descriptions-item label="ID" :span="2">{{ detailData.id }}</el-descriptions-item>
             <el-descriptions-item label="省份">{{ detailData.province }}</el-descriptions-item>
             <el-descriptions-item label="年份">{{ detailData.year }}</el-descriptions-item>
-            <el-descriptions-item label="批次编码">{{ detailData.batchCode }}</el-descriptions-item>
-            <el-descriptions-item label="分段">{{ detailData.stage ?? '-' }}</el-descriptions-item>
             <el-descriptions-item label="批次名称">{{ detailData.batchName }}</el-descriptions-item>
-            <el-descriptions-item label="志愿模式">{{ volunteerModeLabel(detailData.volunteerMode) }}</el-descriptions-item>
-            <el-descriptions-item label="专业组数">{{ detailData.groupCount ?? '-' }}</el-descriptions-item>
             <el-descriptions-item label="资格线类型">{{ detailData.eligibilityLineType }}</el-descriptions-item>
-            <el-descriptions-item label="排序">{{ detailData.sortNo ?? '-' }}</el-descriptions-item>
             <el-descriptions-item label="状态">{{ detailData.isDeleted ? '禁用' : '启用' }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间" :span="2">{{ detailData.createdAt }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ detailData.createdAt }}</el-descriptions-item>
           </el-descriptions>
         </template>
 
@@ -499,55 +424,12 @@ onMounted(() => {
                 </el-form-item>
               </el-col>
             </el-row>
-            <el-row :gutter="16">
-              <el-col :span="12">
-                <el-form-item label="批次编码" required>
-                  <el-input v-model="formData.batchCode" placeholder="如 BENKE_TIQIAN" maxlength="30" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="分段">
-                  <el-select v-model="formData.stage" placeholder="可选" clearable filterable allow-create style="width: 100%;">
-                    <el-option v-for="s in stageOptions" :key="s" :label="s" :value="s" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="16">
-              <el-col :span="12">
-                <el-form-item label="批次名称" required>
-                  <el-input v-model="formData.batchName" placeholder="请输入批次名称" maxlength="50" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="志愿模式" required>
-                  <el-select v-model="formData.volunteerMode" placeholder="请选择" style="width: 100%;">
-                    <el-option v-for="m in volunteerModeOptions" :key="m.value" :label="m.label" :value="m.value" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="16">
-              <el-col :span="12">
-                <el-form-item label="专业组数">
-                  <el-input-number v-model="formData.groupCount" :min="1" :max="9999" :value-on-clear="null" style="width: 100%;" placeholder="可选" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="资格线类型" required>
-                  <el-select v-model="formData.eligibilityLineType" placeholder="请选择或输入" filterable allow-create default-first-option style="width: 100%;">
-                    <el-option v-for="t in lineTypeOptions" :key="t" :label="t" :value="t" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="16">
-              <el-col :span="12">
-                <el-form-item label="排序">
-                  <el-input-number v-model="formData.sortNo" :min="0" :max="9999" :value-on-clear="null" style="width: 100%;" placeholder="可选" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <el-form-item label="批次名称" required>
+              <el-input v-model="formData.batchName" placeholder="需与专业组/档案中的批次名称完全一致，如：提前批A类" maxlength="50" />
+            </el-form-item>
+            <el-form-item label="资格线类型" required>
+              <el-input v-model="formData.eligibilityLineType" placeholder="需与分数线表中的类型一致，如：本科批 / 特控线 / 专科批" maxlength="30" />
+            </el-form-item>
           </el-form>
         </template>
       </div>

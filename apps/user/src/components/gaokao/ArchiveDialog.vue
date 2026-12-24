@@ -172,12 +172,15 @@ watch(
           subjectType: getSubjectTypeForAPI(subjectType),
           score,
         })
-        if (res.data.data) {
-          form.rank = res.data.data.rank
-          rankDataYear.value = res.data.data.dataYear ?? null
+        const data = res.data.data
+        if (data?.lookupStatus === 'FOUND' && data.rank != null) {
+          form.rank = data.rank
+          rankDataYear.value = data.dataYear ?? null
+        } else if (data && data.lookupStatus && data.lookupStatus !== 'FOUND') {
+          ElMessage.warning(data.message || '位次未知，概率不可用')
         }
       } catch {
-        // 位次查询失败静默，用户可手填
+        // 位次查询接口异常，用户可手填
       }
     }, 500)
   },
@@ -598,6 +601,13 @@ onMounted(() => {
               <circle cx="12" cy="12" r="2" />
             </svg>
             预估分数
+            <el-tooltip content="请填高考文化分（不含政策性照顾加分）；如有少数民族、烈士子女等加分，请在专业组查询页的「防掉档诊断」中填写，系统会按文化分+加分的投档总分重新查位次" placement="top" effect="dark">
+              <svg class="label-tip-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="7.5" x2="12" y2="13" />
+                <line x1="12" y1="16.5" x2="12.01" y2="16.5" />
+              </svg>
+            </el-tooltip>
           </label>
           <el-input-number v-model="form.score" :min="0" :max="maxScore" :controls="false" class="form-number">
             <template #prefix>

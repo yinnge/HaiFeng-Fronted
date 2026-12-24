@@ -177,6 +177,10 @@ onMounted(() => {
             <div class="flex items-center justify-between mb-3">
               <h4 class="text-base font-bold text-gray-800">
                 {{ item.year }} · {{ item.groupName }}
+                <span
+                  v-if="item.planType?.trim() && item.planType.trim() !== '普通'"
+                  class="ml-1 inline-flex items-center rounded-full bg-gradient-to-r from-orange-500 to-red-500 px-2 py-0.5 text-[11px] font-bold text-white"
+                >招生类型：{{ item.planType.trim() }}</span>
               </h4>
               <span class="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs text-orange-600">{{ item.batch }}</span>
             </div>
@@ -184,21 +188,24 @@ onMounted(() => {
             <div v-if="item.subjects?.length" class="mb-3 text-xs text-gray-500">
               选科: {{ item.subjects.join(', ') }} ({{ item.requirementType }})
             </div>
-            <div class="grid grid-cols-3 gap-3 mb-3 text-center">
+            <div v-if="item.minScore == null" class="rounded-lg bg-orange-50 p-3 mb-3 text-center text-xs text-gray-400">
+              暂无录取数据
+            </div>
+            <div v-else class="grid grid-cols-3 gap-3 mb-3 text-center">
               <div class="rounded-lg bg-orange-50 p-2">
                 <div class="text-xs text-gray-400">最低分</div>
                 <div class="text-sm font-bold text-orange-600">{{ item.minScore }}</div>
-                <div class="text-xs text-gray-400">位次 {{ item.minRank }}</div>
+                <div class="text-xs text-gray-400">位次 {{ item.minRank ?? '—' }}</div>
               </div>
               <div class="rounded-lg bg-amber-50 p-2">
                 <div class="text-xs text-gray-400">最高分</div>
-                <div class="text-sm font-bold text-amber-600">{{ item.maxScore }}</div>
-                <div class="text-xs text-gray-400">位次 {{ item.maxRank }}</div>
+                <div class="text-sm font-bold text-amber-600">{{ item.maxScore ?? '—' }}</div>
+                <div class="text-xs text-gray-400">位次 {{ item.maxRank ?? '—' }}</div>
               </div>
               <div class="rounded-lg bg-blue-50 p-2">
                 <div class="text-xs text-gray-400">平均分</div>
-                <div class="text-sm font-bold text-blue-600">{{ item.avgScore }}</div>
-                <div class="text-xs text-gray-400">位次 {{ item.avgRank }}</div>
+                <div class="text-sm font-bold text-blue-600">{{ item.avgScore ?? '—' }}</div>
+                <div class="text-xs text-gray-400">位次 {{ item.avgRank ?? '—' }}</div>
               </div>
             </div>
             <div class="flex items-center justify-between text-xs text-gray-400 mb-3">

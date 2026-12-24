@@ -42,7 +42,7 @@ const subjectTypeStyle = (type: string) => {
     '历史类': 'tag-purple',
     '理科': 'tag-green',
     '文科': 'tag-orange',
-    '综合改革': 'tag-teal',
+    '不分文理': 'tag-teal',
   }
   return map[type] || 'tag-default'
 }

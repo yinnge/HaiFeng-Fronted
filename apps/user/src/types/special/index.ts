@@ -149,7 +149,7 @@ export const SubjectTypeOptions = [
   { value: '历史类', label: '历史类' },
   { value: '理科', label: '理科' },
   { value: '文科', label: '文科' },
-  { value: '综合改革', label: '综合改革' },
+  { value: '不分文理', label: '不分文理' },
 ]
 
 export const EntryScoreTypeOptions = [

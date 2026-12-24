@@ -64,7 +64,9 @@ const showGenerateDialog = ref(false)
 // 重新生成前先确认/完善 AI 分析档案
 const showProfileDialog = ref(false)
 
-const isVip = computed(() => (userStore.userInfo?.memberType || 'normal') === 'vip')
+const canGeneratePdf = computed(() =>
+  (userStore.userInfo?.memberType || 'normal') === 'vip' || !!userStore.userInfo?.teacher
+)
 
 const safetyColorMap: Record<string, string> = {
   '搏': '#FF4D4F',
@@ -206,9 +208,9 @@ async function handleDownload() {
 }
 
 async function handleRegenerate() {
-  if (!isVip.value) {
+  if (!canGeneratePdf.value) {
     ElMessageBox.confirm(
-      '重新生成报告需要VIP会员，是否前往开通？',
+      '重新生成报告需要VIP会员或老师身份，是否前往开通？',
       '功能受限',
       { confirmButtonText: '立即升级', cancelButtonText: '取消', type: 'warning' }
     ).then(() => {
@@ -216,14 +218,11 @@ async function handleRegenerate() {
     }).catch(() => {})
     return
   }
-  const word = record.value?.status === 1
-    ? '重新生成将消耗1次配额，确定？'
-    : '确定重新生成？'
   try {
-    await ElMessageBox.confirm(word, '重新生成', {
+    await ElMessageBox.confirm('重新生成将消耗1次配额，确定？', '重新生成', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
-      type: record.value?.status === 1 ? 'warning' : 'info',
+      type: 'warning',
     })
     showProfileDialog.value = true
   } catch {}
@@ -269,15 +268,15 @@ function renderMd(md: string | null | undefined) {
 <template>
   <div class="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 to-white">
     <main class="flex-1 container mx-auto px-6 py-8 max-w-5xl">
-      <!-- 今日生成配额提示 -->
+      <!-- PDF 导出配额提示 -->
       <div class="mb-4">
         <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-50 text-orange-600 text-sm font-medium">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          今日生成剩余次数：{{ quota.remaining }} 次
+          剩余 PDF 导出次数：{{ quota.remaining }} 次
         </span>
-        <span class="text-gray-400 text-xs ml-2">（每日上限 {{ quota.limit }} 次）</span>
+        <span class="text-gray-400 text-xs ml-2">（累计获赠 {{ quota.totalGranted }} 次 · 已用 {{ quota.used }} 次）</span>
       </div>
 
       <div class="flex justify-end gap-3 mb-4">
@@ -303,7 +302,7 @@ function renderMd(md: string | null | undefined) {
         <button
           class="rounded-lg bg-gradient-to-r from-orange-400 to-amber-400 px-4 py-2 text-white text-sm font-medium hover:from-orange-500 hover:to-amber-500 transition-all shadow-md disabled:opacity-50"
           :disabled="record?.status === 0 || quota.remaining <= 0"
-          :title="quota.remaining <= 0 ? '今日次数已用完' : ''"
+          :title="quota.remaining <= 0 ? 'PDF导出次数已用完，请开通/续费会员或联系管理员' : ''"
           @click="handleRegenerate"
         >
           重新生成
@@ -344,7 +343,7 @@ function renderMd(md: string | null | undefined) {
           <button
             class="mt-6 px-6 py-2.5 bg-violet-500 text-white rounded-lg hover:bg-violet-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="quota.remaining <= 0"
-            :title="quota.remaining <= 0 ? '今日次数已用完' : ''"
+            :title="quota.remaining <= 0 ? 'PDF导出次数已用完，请开通/续费会员或联系管理员' : ''"
             @click="handleRegenerate"
           >
             重新生成

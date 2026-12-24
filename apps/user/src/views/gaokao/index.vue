@@ -268,7 +268,6 @@ async function initPage() {
                 <span class="rounded-md bg-sem-blue-bg px-1.5 py-0.5 text-[11px] font-semibold text-sem-blue">综合评价</span>
                 <span class="rounded-md bg-sem-yellow-bg px-1.5 py-0.5 text-[11px] font-semibold text-[#D97706]">强基计划</span>
                 <span class="rounded-md bg-sem-green-bg px-1.5 py-0.5 text-[11px] font-semibold text-sem-green">专项计划</span>
-                <span class="rounded-md bg-sem-red-bg px-1.5 py-0.5 text-[11px] font-semibold text-sem-red">民族班</span>
                 <span class="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[11px] font-semibold text-[#475569]">全国联招</span>
               </span>
             </span>

@@ -8,7 +8,7 @@ export interface ScoreLineListVO {
   lineType: string
   score: number
   rankLine: number | null
-  caliber: string | null
+  remark: string | null
   isDeleted: boolean
 }
 
@@ -20,7 +20,7 @@ export interface ScoreLineDetailVO {
   lineType: string
   score: number
   rankLine: number | null
-  caliber: string | null
+  remark: string | null
   isDeleted: boolean
   createdAt: string
   updatedAt: string | null
@@ -33,7 +33,7 @@ export interface ScoreLineQueryDTO extends BasePageQuery {
   lineType?: string
   score?: number
   rankLine?: number
-  caliber?: string
+  remark?: string
   isDeleted?: boolean | null
 }
 
@@ -44,5 +44,5 @@ export interface ScoreLineAddDTO {
   lineType: string
   score: number
   rankLine?: number | null
-  caliber?: string | null
+  remark?: string | null
 }

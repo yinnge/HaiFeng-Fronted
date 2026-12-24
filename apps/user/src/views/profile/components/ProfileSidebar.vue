@@ -22,6 +22,10 @@ function goTeacherConsultations() {
   router.push('/teacher/consultations')
 }
 
+function goTeacherStudents() {
+  router.push('/teacher/students')
+}
+
 const memberStatusLabel = computed(() => {
   if (!props.memberInfo) return '-'
   return MemberTypeLabel[props.memberInfo.memberType] || '普通用户'
@@ -128,10 +132,11 @@ async function handleCopyInviteCode() {
         </span>
         <div>
           <div class="side-card-title">教师中心</div>
-          <div class="side-card-desc">查看学员留言，及时联系对方</div>
+          <div class="side-card-desc">管理学生档案与代填志愿，查看学员留言</div>
         </div>
       </div>
-      <button class="teacher-entry-btn" @click="goTeacherConsultations">进入咨询留言</button>
+      <button class="teacher-entry-btn" @click="goTeacherStudents">进入学生管理</button>
+      <button class="teacher-entry-btn" style="margin-top: 8px" @click="goTeacherConsultations">进入咨询留言</button>
     </div>
 
     <!-- 账户概览 -->

@@ -12,8 +12,23 @@ export const getMajorList = (params: MajorQueryDTO) =>
 export const getMajorDetail = (majorId: string) =>
   request.get<R<MajorDetailVO>>(`${PREFIX}/${majorId}/detail`)
 
-export const getMajorCategoryStats = () =>
-  request.get<R<MajorCategoryStatVO[]>>(`${PREFIX}/category-stats`)
+export const getMajorCategoryStats = (majorType?: string) =>
+  request.get<R<MajorCategoryStatVO[]>>(`${PREFIX}/category-stats`, {
+    params: majorType ? { majorType } : undefined,
+  })
+
+export interface MajorOptionVO {
+  id: string
+  majorName: string
+  majorCategory: string
+}
+
+/** 专业目录候选项（不分页）：类别与名称关键词至少提供一个。 */
+export const getMajorOptions = (params: {
+  majorType: string
+  majorCategory?: string
+  keyword?: string
+}) => request.get<R<MajorOptionVO[]>>(`${PREFIX}/options`, { params })
 
 /**
  * 授予学位候选值：入参与 /list 一致（后端继承 BasePageQueryDTO，size 必须落在 [10,100]），

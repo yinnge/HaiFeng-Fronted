@@ -99,7 +99,7 @@ const requirementText = computed(() => {
       </div>
       <span
         class="mt-1.5 text-[10px] font-medium text-gray-500 tabular-nums"
-        :title="safetyPercent === null ? '历史数据不足，暂无法评估录取概率' : undefined"
+        :title="safetyPercent === null ? (major.safetyDescription || '历史数据不足，暂无法评估录取概率') : undefined"
       >{{ safetyPercent === null ? '—' : safetyPercent + '%' }}</span>
     </div>
 
@@ -114,6 +114,7 @@ const requirementText = computed(() => {
           {{ major.majorName }}
         </button>
         <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-100 text-gray-500">{{ major.majorCode }}</span>
+        <span v-if="major.firstYear" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-50 text-orange-600">首年招生</span>
       </div>
       <div class="mt-1.5 flex items-center gap-2 text-xs text-gray-500">
         <span class="inline-flex items-center">
@@ -130,7 +131,9 @@ const requirementText = computed(() => {
           学制 {{ displayDuration }}
         </span>
         <span class="text-gray-300">·</span>
-        <span class="text-gray-700 font-medium">{{ major.tuition }}/年</span>
+        <span class="text-gray-700 font-medium">
+          {{ major.tuition == null ? '学费未知' : major.tuition === 0 ? '免学费' : `${major.tuition}/年` }}
+        </span>
       </div>
       <p class="mt-2 text-xs text-gray-500 leading-relaxed break-words">{{ major.description }}</p>
       <!-- 条件限制：红色字体贴底，有才展示 -->
@@ -158,10 +161,15 @@ const requirementText = computed(() => {
           <tbody class="text-gray-600 divide-y divide-surface-border">
             <tr v-for="s in major.historyScores" :key="s.year" class="hover:bg-white transition-colors">
               <td class="px-3 py-1.5 font-medium tabular-nums">{{ s.year }}</td>
-              <td class="px-3 py-1.5 tabular-nums">{{ s.minScore }}/{{ s.minRank }}</td>
-              <td class="px-3 py-1.5 tabular-nums">{{ s.avgScore }}/{{ s.avgRank }}</td>
-              <td class="px-3 py-1.5 tabular-nums">{{ s.maxScore }}/{{ s.maxRank }}</td>
-              <td class="px-3 py-1.5 tabular-nums text-center">{{ s.admissionCount }}</td>
+              <template v-if="s.minScore == null">
+                <td colspan="4" class="px-3 py-1.5 text-gray-400 italic">暂无录取数据</td>
+              </template>
+              <template v-else>
+                <td class="px-3 py-1.5 tabular-nums">{{ s.minScore }}/{{ s.minRank ?? '—' }}</td>
+                <td class="px-3 py-1.5 tabular-nums">{{ s.avgScore != null ? `${s.avgScore}/${s.avgRank ?? '—'}` : '—' }}</td>
+                <td class="px-3 py-1.5 tabular-nums">{{ s.maxScore != null ? `${s.maxScore}/${s.maxRank ?? '—'}` : '—' }}</td>
+                <td class="px-3 py-1.5 tabular-nums text-center">{{ s.admissionCount ?? '—' }}</td>
+              </template>
             </tr>
           </tbody>
         </table>

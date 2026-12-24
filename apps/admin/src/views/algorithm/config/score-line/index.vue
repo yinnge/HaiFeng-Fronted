@@ -31,7 +31,6 @@ const provinceOptions = [
   '海南','重庆','四川','贵州','云南','西藏','陕西','甘肃','青海','宁夏','新疆',
 ]
 const subjectTypeOptions = ['物理类', '历史类', '文科', '理科', '不分文理']
-const lineTypeOptions = ['本科线', '特控线', '专科线']
 
 const queryParams = reactive<ScoreLineQueryDTO>({
   page: 1,
@@ -42,7 +41,7 @@ const queryParams = reactive<ScoreLineQueryDTO>({
   lineType: undefined,
   score: undefined,
   rankLine: undefined,
-  caliber: undefined,
+  remark: undefined,
   isDeleted: null,
 })
 
@@ -60,7 +59,7 @@ const formData = reactive<ScoreLineAddDTO>({
   lineType: '',
   score: 0,
   rankLine: null,
-  caliber: null,
+  remark: null,
 })
 
 const fetchData = async () => {
@@ -73,7 +72,7 @@ const fetchData = async () => {
     if (queryParams.lineType) params.lineType = queryParams.lineType
     if (queryParams.score !== undefined && queryParams.score !== null) params.score = queryParams.score
     if (queryParams.rankLine !== undefined && queryParams.rankLine !== null) params.rankLine = queryParams.rankLine
-    if (queryParams.caliber) params.caliber = queryParams.caliber
+    if (queryParams.remark) params.remark = queryParams.remark
     if (queryParams.isDeleted !== null && queryParams.isDeleted !== undefined) params.isDeleted = queryParams.isDeleted
     const res = await getScoreLinePage(params as ScoreLineQueryDTO)
     if (res.data.code === 200) {
@@ -101,7 +100,7 @@ const handleReset = () => {
   queryParams.lineType = undefined
   queryParams.score = undefined
   queryParams.rankLine = undefined
-  queryParams.caliber = undefined
+  queryParams.remark = undefined
   queryParams.isDeleted = null
   queryParams.page = 1
   fetchData()
@@ -129,7 +128,7 @@ const resetFormData = () => {
   formData.lineType = ''
   formData.score = 0
   formData.rankLine = null
-  formData.caliber = null
+  formData.remark = null
 }
 
 const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
@@ -154,7 +153,7 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.lineType = d.lineType
           formData.score = d.score
           formData.rankLine = d.rankLine
-          formData.caliber = d.caliber
+          formData.remark = d.remark
         } else {
           dialogTitle.value = '分数线详情'
           detailData.value = d
@@ -180,7 +179,7 @@ const handleSubmit = async () => {
   const payload: ScoreLineAddDTO = {
     ...formData,
     rankLine: formData.rankLine ?? null,
-    caliber: formData.caliber || null,
+    remark: formData.remark || null,
   }
 
   try {
@@ -334,7 +333,7 @@ onMounted(() => {
 
     <div class="page-header">
       <div class="page-title">分数线管理</div>
-      <div class="page-subtitle">维护各省份各年份各科类的本科线、特控线、专科线等分数线</div>
+      <div class="page-subtitle">维护各省份各年份各科类的分数线，如本科批、特控线、专科批等</div>
     </div>
 
     <div class="search-card">
@@ -355,9 +354,7 @@ onMounted(() => {
             </el-select>
           </el-form-item>
           <el-form-item label="分数线类型">
-            <el-select v-model="queryParams.lineType" placeholder="全部" clearable filterable allow-create style="width: 130px;">
-              <el-option v-for="t in lineTypeOptions" :key="t" :label="t" :value="t" />
-            </el-select>
+            <el-input v-model="queryParams.lineType" placeholder="全部" clearable style="width: 130px;" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="分数线">
             <el-input-number v-model="queryParams.score" :min="0" :max="900" controls-position="right" :value-on-clear="undefined" style="width: 130px;" />
@@ -365,8 +362,8 @@ onMounted(() => {
           <el-form-item label="位次线">
             <el-input-number v-model="queryParams.rankLine" :min="0" :max="9999999" controls-position="right" :value-on-clear="undefined" style="width: 150px;" />
           </el-form-item>
-          <el-form-item label="口径">
-            <el-input v-model="queryParams.caliber" placeholder="全部" clearable style="width: 120px;" @keyup.enter="handleSearch" />
+          <el-form-item label="备注">
+            <el-input v-model="queryParams.remark" placeholder="全部" clearable style="width: 160px;" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="queryParams.isDeleted" placeholder="全部" clearable style="width: 110px;">
@@ -400,15 +397,15 @@ onMounted(() => {
             <template #default="{ row }"><span class="code-text">{{ row.year }}</span></template>
           </el-table-column>
           <el-table-column prop="subjectType" label="科类" min-width="100" />
-          <el-table-column prop="lineType" label="分数线类型" min-width="120" />
+          <el-table-column prop="lineType" label="分数线类型" min-width="130" />
           <el-table-column prop="score" label="分数线" min-width="90">
             <template #default="{ row }"><span class="code-text">{{ row.score }}</span></template>
           </el-table-column>
           <el-table-column prop="rankLine" label="位次线" min-width="100">
             <template #default="{ row }">{{ row.rankLine ?? '-' }}</template>
           </el-table-column>
-          <el-table-column prop="caliber" label="分数线口径" min-width="110">
-            <template #default="{ row }">{{ row.caliber || '-' }}</template>
+          <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.remark || '-' }}</template>
           </el-table-column>
           <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
@@ -454,9 +451,9 @@ onMounted(() => {
             <el-descriptions-item label="分数线类型">{{ detailData.lineType }}</el-descriptions-item>
             <el-descriptions-item label="分数线">{{ detailData.score }}</el-descriptions-item>
             <el-descriptions-item label="位次线">{{ detailData.rankLine ?? '-' }}</el-descriptions-item>
-            <el-descriptions-item label="分数线口径">{{ detailData.caliber || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">{{ detailData.remark || '-' }}</el-descriptions-item>
             <el-descriptions-item label="状态">{{ detailData.isDeleted ? '禁用' : '启用' }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间" :span="2">{{ detailData.createdAt }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ detailData.createdAt }}</el-descriptions-item>
           </el-descriptions>
         </template>
 
@@ -486,9 +483,7 @@ onMounted(() => {
               </el-col>
               <el-col :span="12">
                 <el-form-item label="分数线类型" required>
-                  <el-select v-model="formData.lineType" placeholder="请选择或输入" filterable allow-create default-first-option style="width: 100%;">
-                    <el-option v-for="t in lineTypeOptions" :key="t" :label="t" :value="t" />
-                  </el-select>
+                  <el-input v-model="formData.lineType" placeholder="如：本科批 / 特控线 / 专科批" maxlength="30" />
                 </el-form-item>
               </el-col>
             </el-row>
@@ -504,8 +499,8 @@ onMounted(() => {
                 </el-form-item>
               </el-col>
             </el-row>
-            <el-form-item label="分数线口径">
-              <el-input v-model="formData.caliber" placeholder="可选" maxlength="20" />
+            <el-form-item label="备注">
+              <el-input v-model="formData.remark" placeholder="可选" maxlength="200" />
             </el-form-item>
           </el-form>
         </template>

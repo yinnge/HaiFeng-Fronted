@@ -117,6 +117,7 @@ export interface AdmissionGroupListVO {
   id: string
   groupCode: string
   groupName: string
+  planType?: string | null
   year: number
   province: string
   batch: string
@@ -125,12 +126,12 @@ export interface AdmissionGroupListVO {
   requirementType: string
   majorCount: number
   admissionCount: number
-  minScore: number
-  minRank: number
-  maxScore: number
-  maxRank: number
-  avgScore: number
-  avgRank: number
+  minScore: number | null
+  minRank: number | null
+  maxScore: number | null
+  maxRank: number | null
+  avgScore: number | null
+  avgRank: number | null
 }
 
 export interface AdmissionGroupDetailVO {
@@ -138,6 +139,7 @@ export interface AdmissionGroupDetailVO {
   universityId: string
   universityName: string
   cityName: string
+  planType?: string | null
   year: number
   province: string
   batch: string
@@ -150,12 +152,12 @@ export interface AdmissionGroupDetailVO {
   majorCount: number
   categoryCount: number
   admissionCount: number
-  minScore: number
-  minRank: number
-  maxScore: number
-  maxRank: number
-  avgScore: number
-  avgRank: number
+  minScore: number | null
+  minRank: number | null
+  maxScore: number | null
+  maxRank: number | null
+  avgScore: number | null
+  avgRank: number | null
   createdAt: string
   updatedAt: string
 }
@@ -170,12 +172,12 @@ export interface MajorScoreVO {
   tuition: string
   description: string
   admissionCount: number
-  minScore: number
-  minRank: number
-  maxScore: number
-  maxRank: number
-  avgScore: number
-  avgRank: number
+  minScore: number | null
+  minRank: number | null
+  maxScore: number | null
+  maxRank: number | null
+  avgScore: number | null
+  avgRank: number | null
   constraints: string[]
 }
 

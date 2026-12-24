@@ -14,8 +14,8 @@ const { HIGH_IDENTITIES, highIdentity, onHighIdentityChange, gaokaoExtraItems } 
 const loading = ref(false)
 const channels = ref<SpecialChannelListVO[]>([])
 
-// 固定展示 5 类特殊招生通道（统招为产品固定入口，不在此列）
-const channelCodes = ['COMPREHENSIVE', 'STRONG_BASE', 'SPECIAL_PROGRAM', 'ETHNIC_MINORITY', 'JOINT_NATIONAL']
+// 固定展示特殊招生通道（统招为产品固定入口，不在此列；民族班/统招已从通道表移除）
+const channelCodes = ['COMPREHENSIVE', 'STRONG_BASE', 'SPECIAL_PROGRAM', 'JOINT_NATIONAL']
 
 const displayChannels = computed(() =>
   channelCodes
@@ -46,12 +46,6 @@ const channelIcon: Record<string, ChannelGlyph> = {
       'M12 11.6h.01',
     ],
   },
-  ETHNIC_MINORITY: {
-    paths: [
-      'M12 4.5l1.8 3.9 3.9 1.8-3.9 1.8-1.8 3.9-1.8-3.9-3.9-1.8 3.9-1.8 1.8-3.9Z',
-      'M18.7 15l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9.9-2Z',
-    ],
-  },
   JOINT_NATIONAL: {
     paths: [
       'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
@@ -71,7 +65,6 @@ const channelDesc: Record<string, string> = {
   COMPREHENSIVE: '高考成绩+综合素质评价，多元录取',
   STRONG_BASE: '聚焦基础学科，培养拔尖创新人才',
   SPECIAL_PROGRAM: '面向农村和贫困地区考生的专项招生',
-  ETHNIC_MINORITY: '面向少数民族考生的特殊招生',
   JOINT_NATIONAL: '面向华侨、港澳台学生的联合招生',
 }
 
@@ -85,7 +78,6 @@ const channelTone: Record<string, ChannelTone> = {
   COMPREHENSIVE: { tile: 'bg-sem-blue-bg text-sem-blue', link: 'text-sem-blue' },
   STRONG_BASE: { tile: 'bg-sem-yellow-bg text-[#D97706]', link: 'text-[#D97706]' },
   SPECIAL_PROGRAM: { tile: 'bg-sem-green-bg text-sem-green', link: 'text-sem-green' },
-  ETHNIC_MINORITY: { tile: 'bg-sem-red-bg text-sem-red', link: 'text-sem-red' },
   JOINT_NATIONAL: { tile: 'bg-[#F1F5F9] text-[#475569]', link: 'text-[#475569]' },
 }
 
@@ -167,7 +159,7 @@ onMounted(() => {
               非统招路径
             </span>
           </div>
-          <p class="mt-2 text-sm text-gray-400">综合评价 · 强基计划 · 专项计划 · 民族班 · 全国联招，仅符合相应资格的考生可报考</p>
+          <p class="mt-2 text-sm text-gray-400">综合评价 · 强基计划 · 专项计划 · 全国联招，仅符合相应资格的考生可报考</p>
         </div>
 
         <!-- 加载中：与卡片同构的骨架屏 -->
@@ -183,7 +175,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 5 类特殊招生通道 -->
+        <!-- 特殊招生通道 -->
         <div v-else-if="displayChannels.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
           <Motion
             v-for="(item, i) in displayChannels"
