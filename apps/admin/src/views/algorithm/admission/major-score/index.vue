@@ -33,7 +33,10 @@ const tableData = ref<AdmissionMajorScoreListVO[]>([])
 const total = ref(0)
 const selectedIds = ref<string[]>([])
 
-/* ===== 约束字典（约束条件下拉：label=约束名称 name，value=约束 code） ===== */
+/* ===== 约束字典（约束条件下拉：label/value 均为约束名称 name） =====
+ * 后端 AdmissionMajorScoreServiceImpl.normalizeAndValidateConstraints 校验 selectActiveNames，
+ * 且 ConstraintWeightCalculator / selectActiveAdmissionOptions 均按 name 存取专业明细 constraints，
+ * 因此下拉 value 必须是 name，不能传 code。 */
 const constraintOptions = ref<{ label: string; value: string }[]>([])
 
 const fetchConstraintOptions = async () => {
@@ -42,7 +45,7 @@ const fetchConstraintOptions = async () => {
     if (res.data.code === 200) {
       constraintOptions.value = res.data.data.records
         .filter((d) => d.isActive)
-        .map((d) => ({ label: d.name, value: d.code }))
+        .map((d) => ({ label: d.name, value: d.name }))
     } else {
       constraintOptions.value = []
     }
@@ -856,6 +859,11 @@ onMounted(() => {
                 </el-col>
               </el-row>
               <el-row :gutter="16">
+                <el-col :span="8">
+                  <el-form-item label="中位位次" class="dialog-form-item">
+                    <el-input v-model.number="s.avgRank" type="number" :min="0" :max="9999999" style="width: 100%;" />
+                  </el-form-item>
+                </el-col>
                 <el-col :span="8">
                   <el-form-item label="最高分" class="dialog-form-item">
                     <el-input v-model.number="s.maxScore" type="number" :min="0" :max="900" style="width: 100%;" />
