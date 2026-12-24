@@ -72,114 +72,57 @@ const checkOperatorOptions = [
   { label: '不在范围内', value: 'NOT_IN' },
 ]
 
-// 检查字段白名单：与 MemberGaokao / 后端 VALID_CHECK_FIELDS / FieldValueExtractor.FIELD_GETTERS 一一对应
-// （77 个业务字段，不含 id / member_id / created_at / updated_at）
+// 检查字段白名单：与后端 VALID_CHECK_FIELDS / FieldValueExtractor.FIELD_GETTERS 对齐
+// 仅列出专业组约束会用到的字段（考生画像与约束条件一节，仅 gender 参与约束匹配）
 const checkFieldOptions = [
-  // 高考基本信息
-  { label: '高考年份', value: 'gaokao_year' },
-  { label: '高考省份', value: 'gaokao_province' },
-  { label: '高考文化总分', value: 'score' },
-  { label: '政策性照顾加分', value: 'policy_bonus' },
-  { label: '位次', value: 'rank' },
-  { label: '位次来源', value: 'rank_source' },
-  { label: '改革模式', value: 'reform_model' },
-  // 选科信息
-  { label: '首选科目/文理类别', value: 'subject_type' },
-  { label: '第二科目', value: 'second_subject_type' },
-  { label: '第三科目', value: 'third_subject_type' },
+  // 高考档案基础信息（考生画像与约束条件中的性别字段）
+  { label: '性别（男/女）', value: 'gender' },
+  // 身体视觉
+  { label: '是否色盲', value: 'is_color_blind' },
+  { label: '是否色弱', value: 'is_color_weak' },
+  { label: '左眼视力', value: 'vision_left' },
+  { label: '右眼视力', value: 'vision_right' },
+  { label: '嗅觉迟钝', value: 'has_smell_disorder' },
+  // 身体指标
+  { label: '身高(cm)', value: 'height_cm' },
+  { label: '体重(kg)', value: 'weight_kg' },
+  { label: '左利手', value: 'is_left_handed' },
+  { label: '纹身', value: 'has_tattoo' },
+  { label: '面部疤痕', value: 'has_scar' },
+  { label: '口吃', value: 'has_stutter' },
+  // 身份条件
+  { label: '应届生', value: 'is_fresh_graduate' },
+  { label: '政治面貌', value: 'political_status' },
+  { label: '户籍类型', value: 'household_type' },
+  { label: '贫困县户籍', value: 'is_poverty_county' },
+  // 外语
+  { label: '外语语种', value: 'foreign_language' },
+  // 选科
+  { label: '首选科目', value: 'subject_type' },
   // 各科成绩
   { label: '语文成绩', value: 'score_chinese' },
   { label: '数学成绩', value: 'score_math' },
   { label: '外语成绩', value: 'score_foreign_language' },
+  // 选考科目分数
   { label: '物理分数', value: 'score_physics' },
   { label: '化学分数', value: 'score_chemistry' },
   { label: '生物分数', value: 'score_biology' },
   { label: '政治分数', value: 'score_politics' },
   { label: '历史分数', value: 'score_history' },
   { label: '地理分数', value: 'score_geography' },
-  { label: '技术分数', value: 'score_technology' },
-  // 外语语种
-  { label: '外语语种', value: 'foreign_language' },
-  // 身体视觉条件
-  { label: '视力类型', value: 'vision_type' },
-  { label: '是否色盲', value: 'is_color_blind' },
-  { label: '是否色弱', value: 'is_color_weak' },
-  { label: '左眼视力', value: 'vision_left' },
-  { label: '右眼视力', value: 'vision_right' },
-  { label: '是否嗅觉迟钝', value: 'has_smell_disorder' },
-  { label: '单色识别能力', value: 'is_single_color_recognizable' },
-  { label: '听力状况', value: 'hearing' },
-  { label: '传染病', value: 'infectious_disease' },
-  // 身体指标
-  { label: '身高(cm)', value: 'height_cm' },
-  { label: '体重(kg)', value: 'weight_kg' },
-  { label: '是否左利手', value: 'is_left_handed' },
-  { label: '是否有纹身', value: 'has_tattoo' },
-  { label: '是否有面部疤痕', value: 'has_scar' },
-  { label: '是否口吃', value: 'has_stutter' },
-  { label: '50米跑(秒)', value: 'fitness_50m' },
-  { label: '立定跳远(cm)', value: 'fitness_long_jump' },
-  { label: '1000米跑(秒)', value: 'fitness_1000m' },
-  { label: '引体向上(次)', value: 'fitness_pullup' },
-  // 身份条件
-  { label: '是否应届生', value: 'is_fresh_graduate' },
-  { label: '民族代码', value: 'ethnicity' },
-  { label: '出生日期', value: 'birth_date' },
-  { label: '婚姻状况', value: 'marital_status' },
-  { label: '外语口试等级', value: 'oral_exam_level' },
-  { label: '政治面貌', value: 'political_status' },
-  { label: '户籍类型', value: 'household_type' },
-  { label: '是否贫困县户籍', value: 'is_poverty_county' },
-  { label: '户籍县代码', value: 'household_county_code' },
-  { label: '学籍县代码', value: 'school_county_code' },
-  { label: '本地实际就读年限', value: 'local_study_years' },
-  { label: '监护人户籍同县', value: 'guardian_household_same' },
-  { label: '高校专项报名状态', value: 'special_plan_signup_status' },
-  // 批次与线差
-  { label: '所在批次名称', value: 'batch' },
-  { label: '批次数据年份', value: 'batch_data_year' },
-  { label: '批次省控线', value: 'batch_line_score' },
-  { label: '线差', value: 'score_above_line' },
-  // 考生画像与约束条件
-  { label: '性别', value: 'gender' },
-  { label: '其他疾病', value: 'other_health_conditions' },
-  { label: '政审情况', value: 'political_review_status' },
-  { label: '性格特质', value: 'personality_traits' },
-  { label: '接受基层岗位', value: 'accept_grassroot' },
-  { label: '接受倒班', value: 'accept_shift_work' },
-  { label: '接受夜班', value: 'accept_night_work' },
-  { label: '接受长期出差', value: 'accept_business_trip' },
-  { label: '接受异地工作', value: 'accept_relocation' },
-  { label: '兴趣倾向', value: 'interest_direction' },
-  { label: '排斥行业/岗位', value: 'rejected_industries' },
-  { label: '学费承受度(元/年)', value: 'tuition_affordability' },
-  { label: '必须留本省', value: 'stay_in_province' },
-  { label: '家庭资源', value: 'family_resources' },
-  { label: '发展定位', value: 'career_dev_path' },
-  { label: '排斥方向', value: 'rejected_directions' },
-  { label: '意向专业', value: 'intended_major' },
-  { label: '意向城市', value: 'target_city' },
-  { label: '四年总预算(元)', value: 'budget_total' },
-  { label: '接受出国', value: 'accept_abroad' },
 ]
 
 // ========== 检查字段类型（用于动态渲染「检查值」控件，消除 true/false 填写困惑） ==========
 const BOOLEAN_FIELDS = new Set([
-  'is_color_blind', 'is_color_weak', 'has_smell_disorder', 'is_single_color_recognizable',
+  'is_color_blind', 'is_color_weak', 'has_smell_disorder',
   'is_left_handed', 'has_tattoo', 'has_scar', 'has_stutter',
-  'is_fresh_graduate', 'is_poverty_county', 'guardian_household_same',
-  'accept_grassroot', 'accept_shift_work', 'accept_night_work',
-  'accept_business_trip', 'accept_relocation', 'stay_in_province', 'accept_abroad',
+  'is_fresh_graduate', 'is_poverty_county',
 ])
 const NUMBER_FIELDS = new Set([
-  'gaokao_year', 'score', 'policy_bonus', 'rank',
+  'vision_left', 'vision_right', 'height_cm', 'weight_kg',
   'score_chinese', 'score_math', 'score_foreign_language',
   'score_physics', 'score_chemistry', 'score_biology',
-  'score_politics', 'score_history', 'score_geography', 'score_technology',
-  'vision_left', 'vision_right', 'height_cm', 'weight_kg',
-  'fitness_50m', 'fitness_long_jump', 'fitness_1000m', 'fitness_pullup',
-  'batch_data_year', 'batch_line_score', 'score_above_line',
-  'local_study_years', 'tuition_affordability', 'budget_total',
+  'score_politics', 'score_history', 'score_geography',
 ])
 // 无需填写检查值的运算符（后端策略忽略 checkValue）
 const VALUE_LESS_OPERATORS = ['IS_TRUE', 'IS_FALSE', 'IS_NULL', 'IS_NOT_NULL']
