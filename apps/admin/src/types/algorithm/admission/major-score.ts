@@ -9,6 +9,7 @@ export interface AdmissionMajorScoreListVO {
   requirementType: string
   history: Array<{
     year: number
+    enrollmentCount: number | null
     admissionCount: number | null
     minScore: number | null
     minRank: number | null
@@ -28,12 +29,14 @@ export interface AdmissionMajorScoreDetailVO {
   majorName: string
   educationLevel: string | null
   duration: string | null
-  tuition: string | null
+  /** 学费（人民币元/年，非负整数；null 表示未提供） */
+  tuition: number | null
   description: string | null
   subjects: string[]
   requirementType: string
   history: Array<{
     year: number
+    enrollmentCount: number | null
     admissionCount: number | null
     minScore: number | null
     minRank: number | null
@@ -61,6 +64,7 @@ export interface AdmissionMajorScoreQueryDTO {
 
 export interface ScoreHistoryItem {
   year: number
+  enrollmentCount: number | null
   admissionCount: number | null
   minScore: number | null
   minRank: number | null
@@ -78,11 +82,14 @@ export interface AdmissionMajorScoreAddDTO {
   majorName: string
   educationLevel?: string
   duration?: string
-  tuition?: string
+  /** 学费（人民币元/年，非负整数；不填时省略，0 表示免学费） */
+  tuition?: number | null
   description?: string
   subjects?: string[]
   requirementType?: string
   admissionCount?: number
+  /** 计划招生人数（区别于实际录取人数 admissionCount） */
+  enrollmentCount?: number
   minScore?: number
   minRank?: number
   avgScore?: number

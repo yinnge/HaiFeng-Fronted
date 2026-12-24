@@ -21,7 +21,11 @@ import type {
   AdmissionMajorScoreAddDTO,
   ScoreHistoryItem,
 } from '@/types/algorithm/admission'
-import { GROUP_SUBJECT_OPTIONS } from '@/types/algorithm/admission/group'
+import {
+  GROUP_SUBJECT_OPTIONS,
+  REQUIREMENT_TYPE_OPTIONS,
+  REQUIREMENT_TYPE_SUBJECT_COUNT,
+} from '@/types/algorithm/admission/group'
 
 const route = useRoute()
 const loading = ref(false)
@@ -49,7 +53,6 @@ const fetchConstraintOptions = async () => {
 
 const groupOptions = ref<{ id: string; label: string; year: number }[]>([])
 const educationLevelOptions = ['本科', '专科']
-const requirementTypeOptions = ['不限', '2选1', '3选1', '必选1', '必选2', '必选3']
 
 /** 选科要求展示：与专业组列表同口径 */
 const formatSubjects = (subjects: string[] | null | undefined, requirementType: string | null | undefined) => {
@@ -82,11 +85,12 @@ const formData = reactive<AdmissionMajorScoreAddDTO>({
   majorName: '',
   educationLevel: '',
   duration: '',
-  tuition: '',
+  tuition: null,
   description: '',
   subjects: [],
   requirementType: '不限',
   admissionCount: 0,
+  enrollmentCount: 0,
   minScore: 0,
   minRank: 0,
   avgScore: 0,
@@ -101,6 +105,7 @@ const scoreInfos = ref<ScoreHistoryItem[]>([])
 
 const newEmptyScore = (year?: number): ScoreHistoryItem => ({
   year: year ?? new Date().getFullYear(),
+  enrollmentCount: null,
   admissionCount: null,
   minScore: null,
   minRank: null,
@@ -110,13 +115,33 @@ const newEmptyScore = (year?: number): ScoreHistoryItem => ({
   maxRank: null,
 })
 
-// 新增一份分数信息（复制最后一条，年份自动 +1）
+// 新增一份分数信息（复制最后一条，年份自动 -1，与倒序展示习惯一致）
 const addScoreInfo = () => {
   const last = scoreInfos.value[scoreInfos.value.length - 1]
+  const nextYear = last?.year ? last.year - 1 : new Date().getFullYear()
+  if (scoreInfos.value.some((s) => s.year === nextYear)) {
+    ElMessage.warning(`${nextYear} 年的分数信息已存在`)
+    return
+  }
   scoreInfos.value.push({
     ...(last ? { ...last } : newEmptyScore()),
-    year: last?.year ? last.year + 1 : new Date().getFullYear(),
+    year: nextYear,
   })
+}
+
+/** 选科类型 → 所需科目数（与后端 AdmissionSubjectRequirementValidator 一致） */
+const requiredSubjectCount = () => REQUIREMENT_TYPE_SUBJECT_COUNT[formData.requirementType || '不限'] ?? 0
+
+/** 切换选科类型时同步裁剪科目，避免与后端「科目数与类型须一致」校验冲突 */
+const handleRequirementTypeChange = (value: string) => {
+  const limit = REQUIREMENT_TYPE_SUBJECT_COUNT[value] ?? 0
+  const subjects = formData.subjects || []
+  if (value === '不限') {
+    formData.subjects = []
+  } else if (limit > 0 && subjects.length > limit) {
+    ElMessage.warning(`选科类型[${value}]只需 ${limit} 个科目，已自动保留前 ${limit} 个`)
+    formData.subjects = subjects.slice(0, limit)
+  }
 }
 
 const removeScoreInfo = (index: number) => {
@@ -178,10 +203,14 @@ const handleReset = () => {
   fetchData()
 }
 
-const getLatestFromHistory = (history: any[] | null | undefined, field: string): any => {
+/** 按年份取最新一条（不依赖 history 数组顺序） */
+const getLatestHistory = (history: any[] | null | undefined): any => {
   if (!history || history.length === 0) return null
-  const latest = history[history.length - 1]
-  return latest[field] ?? null
+  return history.reduce((latest, item) => (Number(item?.year) > Number(latest?.year) ? item : latest), history[0])
+}
+
+const getLatestFromHistory = (history: any[] | null | undefined, field: string): any => {
+  return getLatestHistory(history)?.[field] ?? null
 }
 
 const handlePageChange = (page: number) => {
@@ -206,11 +235,12 @@ const resetFormData = () => {
   formData.majorName = ''
   formData.educationLevel = ''
   formData.duration = ''
-  formData.tuition = ''
+  formData.tuition = null
   formData.description = ''
   formData.subjects = []
   formData.requirementType = '不限'
   formData.admissionCount = 0
+  formData.enrollmentCount = 0
   formData.minScore = 0
   formData.minRank = 0
   formData.avgScore = 0
@@ -243,12 +273,13 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.majorName = d.majorName
           formData.educationLevel = d.educationLevel || ''
           formData.duration = d.duration || ''
-          formData.tuition = d.tuition || ''
+          formData.tuition = d.tuition ?? null
           formData.description = d.description || ''
           // 默认加载最新年份的数据
-          const latestHistory = d.history && d.history.length > 0 ? d.history[d.history.length - 1] : null
+          const latestHistory = getLatestHistory(d.history)
           formData.year = latestHistory?.year ?? new Date().getFullYear()
           formData.admissionCount = latestHistory?.admissionCount ?? 0
+          formData.enrollmentCount = latestHistory?.enrollmentCount ?? 0
           formData.minScore = latestHistory?.minScore ?? 0
           formData.minRank = latestHistory?.minRank ?? 0
           formData.avgScore = latestHistory?.avgScore ?? 0
@@ -258,10 +289,11 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
           formData.constraints = d.constraints || []
           formData.subjects = d.subjects || []
           formData.requirementType = d.requirementType || '不限'
-          // 加载全部年度分数到表单（支持多条，可新增/删除）
+          // 加载全部年度分数到表单（按年份倒序，支持多条，可新增/删除）
           scoreInfos.value = d.history && d.history.length > 0
-            ? d.history.map((h: any) => ({
+            ? d.history.slice().sort((a: any, b: any) => Number(b.year) - Number(a.year)).map((h: any) => ({
                 year: h.year,
+                enrollmentCount: h.enrollmentCount ?? null,
                 admissionCount: h.admissionCount ?? null,
                 minScore: h.minScore ?? null,
                 minRank: h.minRank ?? null,
@@ -295,29 +327,59 @@ const handleSubmit = async () => {
     ElMessage.warning('请至少添加一条分数信息')
     return
   }
+  // 学费为整数元/年，后端反序列化器仅接受 JSON 整数
+  const tuition = formData.tuition
+  if (tuition !== null && tuition !== undefined && (!Number.isInteger(tuition) || tuition < 0 || tuition > 2147483647)) {
+    ElMessage.warning('学费（元/年）必须为 0 到 2147483647 的整数')
+    return
+  }
+  // 选科类型与科目数须一致（与后端 AdmissionSubjectRequirementValidator 同口径）
+  const expectedSubjectCount = requiredSubjectCount()
+  const subjectCount = formData.subjects?.length ?? 0
+  if (formData.requirementType === '不限' && subjectCount > 0) {
+    ElMessage.warning('选科类型为「不限」时，选科科目应为空')
+    return
+  }
+  if (expectedSubjectCount > 0 && subjectCount !== expectedSubjectCount) {
+    ElMessage.warning(`选科类型[${formData.requirementType}]需要 ${expectedSubjectCount} 个科目，当前已选 ${subjectCount} 个`)
+    return
+  }
+  const seenYears = new Set<number>()
+  for (const s of scoreInfos.value) {
+    if (seenYears.has(s.year)) {
+      ElMessage.warning(`${s.year} 年的分数信息重复，请合并或删除`)
+      return
+    }
+    seenYears.add(s.year)
+  }
 
-  // 组装多年度分数数组（优先于平铺分数字段，后端整体写入/替换 history）
-  const historyPayload = scoreInfos.value.map((s) => ({
-    year: s.year,
-    admissionCount: s.admissionCount ?? null,
-    minScore: s.minScore ?? null,
-    minRank: s.minRank ?? null,
-    avgScore: s.avgScore ?? null,
-    avgRank: s.avgRank ?? null,
-    maxScore: s.maxScore ?? null,
-    maxRank: s.maxRank ?? null,
-  }))
+  // 组装多年度分数数组（按年份倒序；优先于平铺分数字段，后端整体写入/替换 history）
+  const historyPayload = scoreInfos.value
+    .slice()
+    .sort((a, b) => Number(b.year) - Number(a.year))
+    .map((s) => ({
+      year: s.year,
+      enrollmentCount: s.enrollmentCount ?? null,
+      admissionCount: s.admissionCount ?? null,
+      minScore: s.minScore ?? null,
+      minRank: s.minRank ?? null,
+      avgScore: s.avgScore ?? null,
+      avgRank: s.avgRank ?? null,
+      maxScore: s.maxScore ?? null,
+      maxRank: s.maxRank ?? null,
+    }))
 
   const payload: AdmissionMajorScoreAddDTO = {
     groupId: formData.groupId,
-    year: scoreInfos.value[0]?.year ?? new Date().getFullYear(),
+    year: historyPayload[0]?.year ?? new Date().getFullYear(),
     majorCode: formData.majorCode,
     majorName: formData.majorName,
     educationLevel: formData.educationLevel || undefined,
     duration: formData.duration || undefined,
-    tuition: formData.tuition || undefined,
+    tuition: tuition ?? undefined,
     description: formData.description || undefined,
-    subjects: formData.subjects && formData.subjects.length > 0 ? formData.subjects : undefined,
+    // 空数组表示显式清空（编辑时从「必选N」改回「不限」）
+    subjects: formData.subjects || [],
     requirementType: formData.requirementType || '不限',
     constraints: formData.constraints && formData.constraints.length > 0 ? formData.constraints : undefined,
     history: historyPayload,
@@ -490,7 +552,7 @@ onMounted(() => {
               <el-col :span="3">
                 <el-form-item label="选科类型" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
-                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
+                    <el-option v-for="t in REQUIREMENT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
                   </el-select>
                 </el-form-item>
               </el-col>
@@ -553,7 +615,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="最新年份" min-width="80">
           <template #default="{ row }">
-            {{ row.history && row.history.length > 0 ? row.history[row.history.length - 1].year : '-' }}
+            {{ getLatestHistory(row.history)?.year ?? '-' }}
           </template>
         </el-table-column>
         <el-table-column label="最新最低分" min-width="80">
@@ -619,7 +681,9 @@ onMounted(() => {
                 <el-descriptions-item label="层次">{{ detailData.educationLevel || '-' }}</el-descriptions-item>
                 <el-descriptions-item label="选科要求">{{ formatSubjects(detailData.subjects, detailData.requirementType) }}</el-descriptions-item>
                 <el-descriptions-item label="学制">{{ detailData.duration || '-' }}</el-descriptions-item>
-                <el-descriptions-item label="学费">{{ detailData.tuition || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="学费">
+                  {{ detailData.tuition !== null && detailData.tuition !== undefined ? `${detailData.tuition} 元/年` : '-' }}
+                </el-descriptions-item>
                 <el-descriptions-item label="状态">
                   <span :class="['status-pill', detailData.isDeleted ? 'status-disabled' : 'status-enabled']">
                     {{ detailData.isDeleted ? '禁用' : '启用' }}
@@ -637,9 +701,10 @@ onMounted(() => {
               </el-descriptions>
             </el-tab-pane>
             <el-tab-pane label="历史分数">
-              <el-table :data="(detailData.history || []).slice(-5).reverse()" border size="small">
+              <el-table :data="(detailData.history || []).slice().sort((a: any, b: any) => Number(b.year) - Number(a.year)).slice(0, 5)" border size="small">
                 <el-table-column prop="year" label="年份" width="80" />
-                <el-table-column prop="admissionCount" label="录取人数" min-width="80" />
+                <el-table-column prop="enrollmentCount" label="计划招生人数" min-width="100" />
+                <el-table-column prop="admissionCount" label="实际录取人数" min-width="100" />
                 <el-table-column prop="minScore" label="最低分" min-width="70" />
                 <el-table-column prop="minRank" label="最低位次" min-width="80" />
                 <el-table-column prop="avgScore" label="中位分" min-width="70" />
@@ -695,16 +760,31 @@ onMounted(() => {
                 </el-form-item>
               </el-col>
               <el-col :span="8">
-                <el-form-item label="学费" class="dialog-form-item">
-                  <el-input v-model="formData.tuition" placeholder="如：5000元/年" maxlength="50" />
+                <el-form-item label="学费(元/年)" class="dialog-form-item">
+                  <el-input-number
+                    v-model="formData.tuition"
+                    :min="0"
+                    :max="2147483647"
+                    :precision="0"
+                    :step="100"
+                    controls-position="right"
+                    placeholder="如：5000"
+                    style="width: 100%;"
+                  />
                 </el-form-item>
               </el-col>
             </el-row>
             <el-row :gutter="16">
               <el-col :span="8">
                 <el-form-item label="选科类型" class="dialog-form-item">
-                  <el-select v-model="formData.requirementType" placeholder="请选择" clearable style="width: 100%;">
-                    <el-option v-for="t in requirementTypeOptions" :key="t" :label="t" :value="t" />
+                  <el-select
+                    v-model="formData.requirementType"
+                    placeholder="请选择"
+                    clearable
+                    style="width: 100%;"
+                    @change="handleRequirementTypeChange"
+                  >
+                    <el-option v-for="t in REQUIREMENT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
                   </el-select>
                 </el-form-item>
               </el-col>
@@ -714,12 +794,14 @@ onMounted(() => {
                     v-model="formData.subjects"
                     multiple
                     filterable
-                    placeholder="请选择科目（为空则表示不限）"
+                    :disabled="formData.requirementType === '不限'"
+                    :multiple-limit="requiredSubjectCount() || 6"
+                    :placeholder="formData.requirementType === '不限' ? '不限时不填选科科目' : `请选择 ${requiredSubjectCount()} 个科目`"
                     style="width: 100%;"
                   >
                     <el-option v-for="s in GROUP_SUBJECT_OPTIONS" :key="s" :label="s" :value="s" />
                   </el-select>
-                  <div class="form-tip">选科要求按明细维护，保存后专业组自动取并集；科目数与选科类型须一致</div>
+                  <div class="form-tip">选科类型与科目数须一致：不限不选科目，必选1=1门，2选1/必选2=2门，3选1/必选3=3门；保存后专业组自动取并集</div>
                 </el-form-item>
               </el-col>
             </el-row>
@@ -746,17 +828,22 @@ onMounted(() => {
                   </el-form-item>
                 </el-col>
                 <el-col :span="8">
-                  <el-form-item label="录取人数" class="dialog-form-item">
-                    <el-input v-model.number="s.admissionCount" type="number" :min="0" :max="99999" style="width: 100%;" />
+                  <el-form-item label="计划招生人数" class="dialog-form-item">
+                    <el-input v-model.number="s.enrollmentCount" type="number" :min="0" :max="99999" placeholder="计划招生" style="width: 100%;" />
                   </el-form-item>
                 </el-col>
+                <el-col :span="8">
+                  <el-form-item label="实际录取人数" class="dialog-form-item">
+                    <el-input v-model.number="s.admissionCount" type="number" :min="0" :max="99999" placeholder="实际录取" style="width: 100%;" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="16">
                 <el-col :span="8">
                   <el-form-item label="最低分" class="dialog-form-item">
                     <el-input v-model.number="s.minScore" type="number" :min="0" :max="900" style="width: 100%;" />
                   </el-form-item>
                 </el-col>
-              </el-row>
-              <el-row :gutter="16">
                 <el-col :span="8">
                   <el-form-item label="最低位次" class="dialog-form-item">
                     <el-input v-model.number="s.minRank" type="number" :min="0" :max="9999999" style="width: 100%;" />
@@ -765,11 +852,6 @@ onMounted(() => {
                 <el-col :span="8">
                   <el-form-item label="中位分" class="dialog-form-item">
                     <el-input v-model.number="s.avgScore" type="number" :min="0" style="width: 100%;" />
-                  </el-form-item>
-                </el-col>
-                <el-col :span="8">
-                  <el-form-item label="中位位次" class="dialog-form-item">
-                    <el-input v-model.number="s.avgRank" type="number" :min="0" :max="9999999" style="width: 100%;" />
                   </el-form-item>
                 </el-col>
               </el-row>
@@ -1088,6 +1170,16 @@ onMounted(() => {
 }
 :deep(.uni-dialog .el-input__wrapper) {
   border-radius: 8px;
+}
+:deep(.uni-dialog .el-input-number) {
+  width: 100%;
+}
+:deep(.uni-dialog .el-input-number .el-input) {
+  width: 100%;
+  min-width: 0;
+}
+:deep(.uni-dialog .el-input-number__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px #F97316 inset !important;
 }
 :deep(.uni-dialog .el-select__wrapper) {
   border-radius: 8px;

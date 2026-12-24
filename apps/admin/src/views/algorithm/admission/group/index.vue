@@ -39,6 +39,7 @@ const provinceOptions = [
 ]
 
 const requirementTypeOptions = ['不限', '2选1', '3选1', '必选1', '必选2', '必选3']
+/** 常用批次快捷项；后端仅要求非空且 ≤50 字符，支持自定义输入 */
 const batchOptions = ['本科批', '提前批', '专科批']
 
 const queryParams = reactive<AdmissionGroupQueryDTO>({
@@ -264,6 +265,11 @@ const openDialog = async (mode: 'detail' | 'add' | 'edit', id?: string) => {
 }
 
 const handleSubmit = async () => {
+  formData.batch = String(formData.batch || '').trim()
+  if (formData.batch.length > 50) {
+    ElMessage.warning('批次不能超过50个字符')
+    return
+  }
   if (!formData.universityName || !formData.year || !formData.province || !formData.batch || !formData.groupCode) {
     ElMessage.warning('请填写完整信息（字段）')
     return
@@ -702,7 +708,7 @@ onMounted(() => {
               </el-descriptions>
             </el-tab-pane>
             <el-tab-pane label="历年分数">
-              <el-table :data="(detailData.history || []).slice().reverse()" border size="small">
+              <el-table :data="(detailData.history || []).slice().sort((a: any, b: any) => Number(b.year) - Number(a.year))" border size="small">
                 <el-table-column prop="year" label="年份" width="80" />
                 <el-table-column prop="admissionCount" label="录取人数" min-width="80" />
                 <el-table-column prop="minScore" label="最低分" min-width="70" />
@@ -778,7 +784,14 @@ onMounted(() => {
               </el-col>
               <el-col :span="12">
                 <el-form-item label="批次" required class="dialog-form-item">
-                  <el-select v-model="formData.batch" placeholder="请选择" style="width: 100%;">
+                  <el-select
+                    v-model="formData.batch"
+                    placeholder="选择或输入自定义批次"
+                    filterable
+                    allow-create
+                    default-first-option
+                    style="width: 100%;"
+                  >
                     <el-option v-for="b in batchOptions" :key="b" :label="b" :value="b" />
                   </el-select>
                 </el-form-item>
