@@ -113,6 +113,12 @@ const safetyGradientMap: Record<string, string> = {
   '缺': 'from-slate-400 to-slate-500',
 }
 
+/** 招生类型展示：空值与“普通”不展示 */
+function displayPlanType(planType?: string | null): string {
+  const value = planType?.trim()
+  return value && value !== '普通' ? value : ''
+}
+
 /** 安全系数百分比文案：数据不足（null）时显示 —，避免出现 0% */
 function safetyPercentText(level: number | null | undefined): string {
   return level == null ? '—' : `${Math.round(level * 100)}%`
@@ -351,9 +357,9 @@ async function handleExport() {
 
 function handleAiAnalysis() {
   const mt = userStore.userInfo?.memberType || 'normal'
-  if (mt !== 'vip') {
+  if (mt !== 'vip' && !userStore.userInfo?.teacher) {
     ElMessageBox.confirm(
-      'AI智能分析需要Pro或VIP会员，是否前往开通？',
+      'AI智能分析需要VIP会员或老师身份，是否前往开通？',
       '功能受限',
       { confirmButtonText: '立即升级', cancelButtonText: '取消', type: 'warning' }
     ).then(() => {
@@ -570,6 +576,7 @@ function goToPdfHistory() {
                   </span>
                    <span class="pill pill-blue text-xs tip" data-tip="省招代码">{{ group.enrollmentCode }}</span>
                    <span class="pill pill-gold text-xs tip" data-tip="专业组代码">{{ group.groupCode }}</span>
+                   <span v-if="displayPlanType(group.planType)" class="plan-type-pill tip" data-tip="招生类型">招生类型：{{ displayPlanType(group.planType) }}</span>
                  </div>
                  <div class="mt-2 flex items-center gap-3 text-sm text-gray-500">
                    <span class="inline-flex items-center">
@@ -738,10 +745,15 @@ function goToPdfHistory() {
                           <tbody class="text-gray-600 divide-y divide-gray-100/60">
                             <tr v-for="s in major.historyScores" :key="s.year" class="hover:bg-gray-50/60 transition-colors">
                               <td class="px-3 py-1.5 font-medium tabular-nums">{{ s.year }}</td>
-                              <td class="px-3 py-1.5 tabular-nums">{{ s.minScore }}/{{ s.minRank }}</td>
-                              <td class="px-3 py-1.5 tabular-nums">{{ s.avgScore }}/{{ s.avgRank }}</td>
-                              <td class="px-3 py-1.5 tabular-nums">{{ s.maxScore }}/{{ s.maxRank }}</td>
-                              <td class="px-3 py-1.5 tabular-nums text-center">{{ s.admissionCount }}</td>
+                              <template v-if="s.minScore == null">
+                                <td colspan="4" class="px-3 py-1.5 text-gray-400 italic">暂无录取数据</td>
+                              </template>
+                              <template v-else>
+                                <td class="px-3 py-1.5 tabular-nums">{{ s.minScore }}/{{ s.minRank ?? '—' }}</td>
+                                <td class="px-3 py-1.5 tabular-nums">{{ s.avgScore != null ? `${s.avgScore}/${s.avgRank ?? '—'}` : '—' }}</td>
+                                <td class="px-3 py-1.5 tabular-nums">{{ s.maxScore != null ? `${s.maxScore}/${s.maxRank ?? '—'}` : '—' }}</td>
+                                <td class="px-3 py-1.5 tabular-nums text-center">{{ s.admissionCount ?? '—' }}</td>
+                              </template>
                             </tr>
                           </tbody>
                         </table>
@@ -810,6 +822,7 @@ function goToPdfHistory() {
             <div class="flex items-center justify-between mb-2">
               <span class="text-sm font-semibold text-gray-800 truncate">
                 {{ g.universityName }} · {{ g.groupName }}
+                <span v-if="displayPlanType(g.planType)" class="plan-type-pill ml-1">招生类型：{{ displayPlanType(g.planType) }}</span>
               </span>
               <span class="shrink-0 ml-2 text-xs text-gray-400">{{ g.exportableMajors.length }} 个专业</span>
             </div>
@@ -866,6 +879,19 @@ function goToPdfHistory() {
 </template>
 
 <style scoped>
+.plan-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  box-shadow: 0 2px 6px rgba(249, 115, 22, 0.28);
+  white-space: nowrap;
+}
 .slide-enter-active,
 .slide-leave-active {
   transition: all 0.3s ease;

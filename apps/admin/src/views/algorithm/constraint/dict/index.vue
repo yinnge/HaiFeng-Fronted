@@ -72,8 +72,10 @@ const checkOperatorOptions = [
   { label: '不在范围内', value: 'NOT_IN' },
 ]
 
+// 检查字段白名单：与后端 VALID_CHECK_FIELDS / FieldValueExtractor.FIELD_GETTERS 对齐
+// 仅列出专业组约束会用到的字段（考生画像与约束条件一节，仅 gender 参与约束匹配）
 const checkFieldOptions = [
-  // 高考档案基础信息
+  // 高考档案基础信息（考生画像与约束条件中的性别字段）
   { label: '性别（男/女）', value: 'gender' },
   // 身体视觉
   { label: '是否色盲', value: 'is_color_blind' },
@@ -100,7 +102,7 @@ const checkFieldOptions = [
   // 各科成绩
   { label: '语文成绩', value: 'score_chinese' },
   { label: '数学成绩', value: 'score_math' },
-  { label: '外语成绩', value: 'score_english' },
+  { label: '外语成绩', value: 'score_foreign_language' },
   // 选考科目分数
   { label: '物理分数', value: 'score_physics' },
   { label: '化学分数', value: 'score_chemistry' },
@@ -118,7 +120,7 @@ const BOOLEAN_FIELDS = new Set([
 ])
 const NUMBER_FIELDS = new Set([
   'vision_left', 'vision_right', 'height_cm', 'weight_kg',
-  'score_chinese', 'score_math', 'score_english',
+  'score_chinese', 'score_math', 'score_foreign_language',
   'score_physics', 'score_chemistry', 'score_biology',
   'score_politics', 'score_history', 'score_geography',
 ])

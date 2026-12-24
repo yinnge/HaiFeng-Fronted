@@ -196,6 +196,24 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '咨询留言', requiresAuth: true, requiresTeacher: true },
   },
   {
+    path: '/teacher/students',
+    name: 'TeacherStudents',
+    component: () => import('@/views/teacher/students/index.vue'),
+    meta: { title: '学生管理', requiresAuth: true, requiresTeacher: true },
+  },
+  {
+    path: '/teacher/students/:studentId/fill',
+    name: 'TeacherStudentFill',
+    component: () => import('@/views/teacher/students/Fill.vue'),
+    meta: { title: '学生志愿填报', requiresAuth: true, requiresTeacher: true },
+  },
+  {
+    path: '/teacher/students/:studentId/plan',
+    name: 'TeacherStudentPlan',
+    component: () => import('@/views/teacher/students/Plan.vue'),
+    meta: { title: '学生志愿表', requiresAuth: true, requiresTeacher: true },
+  },
+  {
     path: '/home/planner/:id',
     name: 'PlannerDetail',
     component: () => import('@/views/home/planner/Detail.vue'),

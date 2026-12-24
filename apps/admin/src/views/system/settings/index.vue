@@ -59,7 +59,7 @@ onMounted(() => {
           <el-tab-pane label="联系信息" name="contact">
             <ContactCard :data="settingsData" @refresh="fetchData" />
           </el-tab-pane>
-          <el-tab-pane label="高考系数设置" name="gaokao">
+          <el-tab-pane label="高考系数与配额设置" name="gaokao">
             <GaokaoCoefCard :data="settingsData" @refresh="fetchData" />
           </el-tab-pane>
         </el-tabs>

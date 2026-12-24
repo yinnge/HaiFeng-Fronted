@@ -11,6 +11,8 @@ const props = defineProps<{
   isMasked: boolean
   /** 是否已收藏（列表页星标状态） */
   favorited?: boolean
+  /** 教师代填模式禁用收藏 */
+  hideFavorite?: boolean
 }>()
 
 defineEmits<{
@@ -83,6 +85,12 @@ const cardClass = computed(() => {
   if (props.isMasked) return `${base} opacity-60`
   return `${base} border-surface-border bg-white shadow-hf hover:shadow-hf-hover hover:border-sem-blue/25`
 })
+
+/** 招生类型展示：空值和不展示项“普通”都隐藏 */
+const displayPlanType = computed(() => {
+  const value = props.group.planType?.trim()
+  return value && value !== '普通' ? value : ''
+})
 </script>
 
 <template>
@@ -100,7 +108,7 @@ const cardClass = computed(() => {
         </div>
         <span
           class="mt-2 text-xs font-medium text-gray-500 tabular-nums"
-          :title="safetyPercent === null ? '历史数据不足，暂无法评估录取概率' : undefined"
+          :title="safetyPercent === null ? (group.safetyDescription || '历史数据不足，暂无法评估录取概率') : undefined"
         >{{ safetyPercent === null ? '—' : safetyPercent + '%' }}</span>
       </div>
 
@@ -142,7 +150,9 @@ const cardClass = computed(() => {
           </span>
           <span class="pill pill-blue text-xs tip" data-tip="省招代码">{{ group.enrollmentCode }}</span>
           <span class="pill pill-gold text-xs tip" data-tip="专业组代码">{{ group.groupCode }}</span>
+          <span v-if="displayPlanType" class="plan-type-pill tip" data-tip="招生类型">招生类型：{{ displayPlanType }}</span>
           <span v-if="group.subjectType" class="pill pill-orange text-xs tip" data-tip="科类">{{ group.subjectType }}</span>
+          <span v-if="group.firstYear" class="pill pill-orange text-xs tip" data-tip="首年招生">首年招生</span>
         </div>
 
         <div class="mt-2.5 flex items-center gap-3 text-sm text-gray-500">
@@ -187,10 +197,15 @@ const cardClass = computed(() => {
             <tbody class="divide-y divide-surface-border">
               <tr v-for="s in group.historyScores" :key="s.year" class="text-gray-600 hover:bg-white transition-colors">
                 <td class="px-4 py-2 font-medium tabular-nums">{{ s.year }}</td>
-                <td class="px-4 py-2 tabular-nums">{{ s.minScore }}/{{ s.minRank }}</td>
-                <td class="px-4 py-2 tabular-nums">{{ s.avgScore }}/{{ s.avgRank }}</td>
-                <td class="px-4 py-2 tabular-nums">{{ s.maxScore }}/{{ s.maxRank }}</td>
-                <td class="px-4 py-2 tabular-nums text-center">{{ s.admissionCount }}</td>
+                <template v-if="s.minScore == null">
+                  <td colspan="4" class="px-4 py-2 text-gray-400 italic">暂无录取数据</td>
+                </template>
+                <template v-else>
+                  <td class="px-4 py-2 tabular-nums">{{ s.minScore }}/{{ s.minRank ?? '—' }}</td>
+                  <td class="px-4 py-2 tabular-nums">{{ s.avgScore != null ? `${s.avgScore}/${s.avgRank ?? '—'}` : '—' }}</td>
+                  <td class="px-4 py-2 tabular-nums">{{ s.maxScore != null ? `${s.maxScore}/${s.maxRank ?? '—'}` : '—' }}</td>
+                  <td class="px-4 py-2 tabular-nums text-center">{{ s.admissionCount ?? '—' }}</td>
+                </template>
               </tr>
             </tbody>
           </table>
@@ -198,8 +213,9 @@ const cardClass = computed(() => {
       </div>
 
       <div class="w-20 shrink-0 flex flex-col items-center justify-center gap-2 border-l border-surface-border p-3">
-        <!-- 收藏星标：默认灰色空心 / 已收藏黄色实心 -->
+        <!-- 收藏星标：默认灰色空心 / 已收藏黄色实心；教师代填模式隐藏 -->
         <button
+          v-if="!hideFavorite"
           type="button"
           class="w-full flex flex-col items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl transition-all duration-200 text-sm font-medium border"
           :class="favorited
@@ -253,6 +269,19 @@ const cardClass = computed(() => {
 </template>
 
 <style scoped>
+.plan-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  box-shadow: 0 2px 6px rgba(249, 115, 22, 0.28);
+  white-space: nowrap;
+}
 .tip {
   position: relative;
 }

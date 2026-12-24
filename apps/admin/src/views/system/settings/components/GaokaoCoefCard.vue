@@ -50,7 +50,7 @@ const handleSave = async () => {
       ElMessage.error(res.data.msg || '保存失败')
     }
   } catch (error) {
-    console.error('保存高考系数失败:', error)
+    console.error('保存系统设置失败:', error)
     ElMessage.error('保存失败')
   } finally {
     loading.value = false
@@ -67,7 +67,7 @@ const handleSave = async () => {
           <path d="M7 14l4-4 3 3 5-5"/>
         </svg>
       </span>
-      高考系数设置
+      高考系数与 PDF 配额
     </div>
 
     <p class="section-desc">下列数值为生成志愿表时各档位默认填充的院校/专业数量。</p>
@@ -97,14 +97,15 @@ const handleSave = async () => {
       <!-- 中间橙色分割线 -->
       <div class="coef-divider">
         <span class="coef-divider-line"></span>
-        <span class="coef-divider-label">每日 API 调用</span>
+        <span class="coef-divider-label">PDF 导出次数</span>
         <span class="coef-divider-line"></span>
       </div>
 
-      <el-form-item label="API 每日调用次数">
+      <el-form-item label="每次付费赠送 PDF 次数">
         <el-input-number v-model="form.apiNumber" :min="1" :max="100" :precision="0" />
-        <span class="field-suffix">次/日</span>
+        <span class="field-suffix">次</span>
       </el-form-item>
+      <p class="quota-tip">开通/续费 VIP 会员或授予老师身份时，按此数量发放 PDF 导出次数并累计可用，不按日重置；调整后对后续发放生效。</p>
 
       <el-form-item class="form-actions">
         <button type="button" class="save-btn" :disabled="loading" @click="handleSave">
@@ -163,6 +164,13 @@ const handleSave = async () => {
   margin-left: 10px;
   color: #9ca3af;
   font-size: 13px;
+}
+
+.quota-tip {
+  margin: -10px 0 20px 120px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9ca3af;
 }
 
 .settings-form :deep(.el-form-item) {

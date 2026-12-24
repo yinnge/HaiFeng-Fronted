@@ -92,8 +92,11 @@ export interface PdfRecordListQuery {
 }
 
 export interface PdfQuotaVO {
-  limit: number
+  /** 累计获赠次数（付费开通/续费、授予老师身份时按 api_number 发放） */
+  totalGranted: number
+  /** 累计已使用次数 */
   used: number
+  /** 当前剩余可用次数 */
   remaining: number
 }
 
@@ -106,10 +109,12 @@ export interface PdfProfileVO {
   personalityTraits?: string | null
   interestDirection?: string | null
   otherHealthConditions?: string | null
+  /** 政审情况：合格 / 不合格 / 未政审 */
   politicalReviewStatus?: string | null
   stayInProvince?: boolean | null
   familyResources?: string | null
-  tuitionAffordability?: string | null
+  /** 学费承受度（元/年） */
+  tuitionAffordability?: number | null
   acceptGrassroot?: boolean | null
   acceptShiftWork?: boolean | null
   acceptNightWork?: boolean | null
@@ -117,6 +122,10 @@ export interface PdfProfileVO {
   acceptRelocation?: boolean | null
   rejectedIndustries?: string | null
   rejectedDirections?: string | null
+  intendedMajor?: string | null
+  targetCity?: string | null
+  budgetTotal?: number | null
+  acceptAbroad?: boolean | null
 }
 
 // ========== API 函数 ==========
@@ -150,10 +159,10 @@ export function getPdfRecordDetail(recordId: string) {
 }
 
 /**
- * 获取当前用户今日 PDF 生成配额（上限 / 已用 / 剩余）
+ * 获取当前用户 PDF 导出配额（累计获赠 / 已用 / 剩余；不按日重置）
  */
-export function getPdfQuotaToday() {
-  return request.get<R<PdfQuotaVO>>(`${PREFIX}/quota/today`)
+export function getPdfQuota() {
+  return request.get<R<PdfQuotaVO>>(`${PREFIX}/quota`)
 }
 
 /**

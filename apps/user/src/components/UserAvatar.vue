@@ -45,6 +45,11 @@ function goTeacherConsultations() {
   router.push('/teacher/consultations')
 }
 
+function goTeacherStudents() {
+  showDropdown.value = false
+  router.push('/teacher/students')
+}
+
 async function handleLogout() {
   showDropdown.value = false
   try {
@@ -142,6 +147,12 @@ onBeforeUnmount(() => {
             <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" />
           </svg>
           个人中心
+        </button>
+        <button v-if="userInfo?.teacher" class="dropdown-item" @click="goTeacherStudents">
+          <svg class="dropdown-icon" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" />
+          </svg>
+          学生管理
         </button>
         <button v-if="userInfo?.teacher" class="dropdown-item" @click="goTeacherConsultations">
           <svg class="dropdown-icon" viewBox="0 0 20 20" fill="currentColor">

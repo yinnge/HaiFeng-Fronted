@@ -248,12 +248,15 @@ export function useArchiveForm() {
             subjectType: getSubjectTypeForAPI(subjectType),
             score,
           })
-          if (res.data.data) {
-            form.rank = res.data.data.rank
-            rankDataYear.value = res.data.data.dataYear ?? null
+          const data = res.data.data
+          if (data?.lookupStatus === 'FOUND' && data.rank != null) {
+            form.rank = data.rank
+            rankDataYear.value = data.dataYear ?? null
+          } else if (data && data.lookupStatus && data.lookupStatus !== 'FOUND') {
+            ElMessage.warning(data.message || '位次未知，概率不可用')
           }
         } catch {
-          // 位次查询失败静默，用户可手填
+          // 位次查询接口异常，用户可手填
         }
       }, 500)
     },

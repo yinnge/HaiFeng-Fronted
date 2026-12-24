@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
@@ -7,13 +7,17 @@ import { useSelectionStore } from '@/store/modules/selection'
 import {
   getGroupPage,
   getMajorPage,
+  getMajorSearchPage,
   getFavoriteGroups,
+  getPlanTypeOptions,
   type AdmissionGroupVO,
   type AdmissionMajorVO,
+  type AdmissionMajorSearchVO,
+  type AdmissionQueryFilters,
   type GaokaoArchiveVO,
+  type GuestArchiveParams,
 } from '@/api/gaokao'
 import { addFavorite, removeFavorite, getFavoriteStatus } from '@/api/favorite'
-import { getMajorBriefByName } from '@/api/gaokao/brief'
 import { loadArchiveSmart } from '@/utils/gaokaoArchive'
 import { isLoggedIn } from '@haifeng/shared/utils/auth'
 import { confirmLogin } from '@/utils/loginGuide'
@@ -21,9 +25,16 @@ import GroupRow from '@/components/gaokao/GroupRow.vue'
 import MajorRow from '@/components/gaokao/MajorRow.vue'
 import BriefInfoDrawer from '@/components/gaokao/BriefInfoDrawer.vue'
 import ArchiveBar from '@/components/gaokao/ArchiveBar.vue'
+import DiagnosisDialog from '@/components/gaokao/DiagnosisDialog.vue'
+import AdmissionFilterPanel from '@/components/gaokao/AdmissionFilterPanel.vue'
+import { diagnosisFields } from '@/components/gaokao/diagnosisFields'
 import { getLevelDict, getMyPlans, type SafetyLevelDictVO } from '@/api/wish-plan'
 import { useRechargeDialog } from '@/composables/useRechargeDialog'
 import type { BriefDrawerData } from '@/types/gaokao/brief'
+import {
+  createAdmissionFilterState,
+  type AdmissionQueryMode,
+} from '@/types/gaokao/admissionFilter'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -35,6 +46,29 @@ const archiveBarRef = ref<InstanceType<typeof ArchiveBar> | null>(null)
 
 // 档案数据
 const archive = ref<GaokaoArchiveVO | null>(null)
+// 防掉档诊断弹窗
+const diagnosisVisible = ref(false)
+
+/** 诊断档案已填写项数（与 DiagnosisDialog 同一口径） */
+const diagnosisFilledCount = computed(() => {
+  const a = archive.value as Record<string, unknown> | null
+  if (!a) return 0
+  return diagnosisFields.filter((f) => {
+    const v = a[f.key as string]
+    return v !== undefined && v !== null && v !== ''
+  }).length
+})
+const diagnosisTotalCount = diagnosisFields.length
+const diagnosisPercent = computed(() =>
+  diagnosisTotalCount ? Math.round((diagnosisFilledCount.value / diagnosisTotalCount) * 100) : 0,
+)
+
+/** 投档总分 = 文化分 + 政策加分（后端按含加分总分口径查位次与线差） */
+const totalScore = computed(() => {
+  const a = archive.value
+  if (!a?.score) return null
+  return a.score + (a.policyBonus || 0)
+})
 
 /**
  * 游客档案随查询上行：后端 `admission/*` 接口免登录，但仍需档案参与选科过滤与
@@ -49,6 +83,7 @@ const guestArchiveParams = computed(() => {
     gaokaoProvince: a.gaokaoProvince,
     gaokaoYear: a.gaokaoYear,
     score: a.score,
+    policyBonus: a.policyBonus || 0,
     rank: a.rank,
     subjectType: a.subjectType,
     secondSubjectType: a.secondSubjectType,
@@ -57,54 +92,83 @@ const guestArchiveParams = computed(() => {
   }
 })
 
-// 搜索条件
-const searchForm = reactive({
-  universityName: '',
-  cityName: '',
-  groupName: '',
-  enrollmentCode: '',
-  majorName: '',
+// 新筛选面板状态（院校优先 / 专业优先共用）
+const filterState = reactive(createAdmissionFilterState())
+const queryMode = ref<AdmissionQueryMode>('group')
+
+// 筛选面板的档案参数（登录用户也随档案更新，用于刷新动态必选科目选项）
+const filterArchiveParams = computed<GuestArchiveParams>(() => {
+  const a = archive.value
+  if (!a) return {}
+  return {
+    gaokaoProvince: a.gaokaoProvince,
+    gaokaoYear: a.gaokaoYear,
+    score: a.score,
+    policyBonus: a.policyBonus || 0,
+    rank: a.rank,
+    subjectType: a.subjectType,
+    secondSubjectType: a.secondSubjectType,
+    thirdSubjectType: a.thirdSubjectType,
+    batchLineScore: a.batchLineScore,
+  }
 })
 
-// 专业名 -> 专业目录 ID：输入标准专业名后解析，非标准名（大类/试验班）提示改用标准名。
-// 解析结果随查询一起上行，翻页复用（只在 handleSearch 重置时解析一次）。
-const resolvedCatalogMajorIds = ref<(number | string)[] | null>(null)
+// 招生类型筛选选项：后端字典启用项，含“普通”；多选内部 OR，与其他条件 AND
+const planTypeOptions = ref<string[]>([])
 
-async function resolveMajorName(): Promise<boolean> {
-  const name = searchForm.majorName.trim()
-  if (!name) {
-    resolvedCatalogMajorIds.value = null
-    return true
-  }
+async function fetchPlanTypeOptions() {
   try {
-    const res = await getMajorBriefByName(name)
-    const id = res.data.data?.id
-    if (id == null) throw new Error('no id')
-    // 雪花 ID 是 string（json-bigint），保持原样传，避免 Number 丢精度
-    resolvedCatalogMajorIds.value = [id]
-    return true
+    const res = await getPlanTypeOptions()
+    planTypeOptions.value = res.data.data || []
   } catch {
-    resolvedCatalogMajorIds.value = null
-    ElMessage.warning('请输入标准专业名（大类/试验班名称请填写其包含的具体专业）')
-    return false
+    planTypeOptions.value = []
   }
 }
 
-// 无限滚动分批加载：每批拉取的条数（后端 size 上限 300）
-// 20 条 ≈ 首屏可视区域，翻页更快、单次请求算的安全系数也少一个数量级
+
+
+// 分页：专业组与专业优先每页 20 条（后端 size 合法范围 10~100）
 const PAGE_SIZE = 20
-// pagination 仅记录加载进度：page = 已加载批次数，total = 后端返回的匹配总数
+// page = 当前页码；total = 后端返回的匹配总数（后续页 total=-1 时沿用首页值）
 const pagination = reactive({
   page: 1,
   size: PAGE_SIZE,
   total: 0,
 })
-// 触底加载状态
-const loadingMore = ref(false)
-const loadMoreTarget = ref<HTMLElement | null>(null)
-let loadMoreObserver: IntersectionObserver | null = null
-// 是否还有更多可加载
-const hasMore = computed(() => groups.value.length < pagination.total)
+
+// 专业优先模式结果（简版展示 + 页码分页）
+const majorResults = ref<AdmissionMajorSearchVO[]>([])
+const majorSearchLoading = ref(false)
+const majorPagination = reactive({
+  page: 1,
+  size: PAGE_SIZE,
+  total: 0,
+})
+const majorTotal = computed(() =>
+  majorPagination.total >= 0 ? majorPagination.total : majorResults.value.length,
+)
+
+const safetyColorMap: Record<string, string> = {
+  '搏': '#ef4444',
+  '冲': '#f97316',
+  '稳': '#eab308',
+  '保': '#22c55e',
+  '垫': '#3b82f6',
+  '禁': '#94a3b8',
+  '缺': '#94a3b8',
+}
+function majorSafetyPercent(level: number | null): string {
+  return level == null ? '—' : `${Math.round(level * 100)}%`
+}
+function formatTuition(tuition: number | null): string {
+  if (tuition == null) return '学费未知'
+  return tuition === 0 ? '免学费' : `${tuition} 元/年`
+}
+function formatSubjects(requirementType: string | null, subjects: string[] | null): string {
+  const list = (subjects || []).join('、')
+  if (!requirementType || requirementType === '不限') return list || '不限'
+  return list ? `${requirementType}：${list}` : requirementType
+}
 
 // 安全系数档位筛选（写死 5 档：搏/冲/稳/保/垫）
 // 搏档查询下限用 0.01（排除"禁"报组），卡片仍显示 0.00 ~ 0.30
@@ -217,13 +281,25 @@ async function clearInvalidFavorites() {
 
 /**
  * 「查看收藏」toggle：进入收藏视图调独立接口只展示收藏的专业组（筛选组件隐藏、条件保留），
- * 退出回到常规查询（loadGroups 重新按 searchForm 加载）。
+ * 退出回到常规查询（loadGroups 重新按当前筛选条件加载）。
  */
 async function toggleFavOnly() {
   if (!favOnly.value && !(await requireLogin())) return
   favOnly.value = !favOnly.value
   if (!favOnly.value) invalidFavIds.value = []
+  if (favOnly.value && queryMode.value === 'major') queryMode.value = 'group'
   await loadGroups(true)
+}
+
+// 切换查询模式：退出收藏视图后按同一套筛选条件重查
+function onModeChange(mode: AdmissionQueryMode) {
+  if (queryMode.value === mode) return
+  queryMode.value = mode
+  if (favOnly.value) {
+    favOnly.value = false
+    invalidFavIds.value = []
+  }
+  handleSearch()
 }
 
 // 展开的专业组 ID
@@ -323,6 +399,12 @@ function onArchiveSaved() {
   loadArchive()
 }
 
+// 防掉档诊断保存成功：更新本页档案并按新投档总分/位次重查专业组
+function onDiagnosisSaved(form: GaokaoArchiveVO | import('@/api/gaokao').GaokaoArchiveForm) {
+  archive.value = { ...(archive.value || ({} as GaokaoArchiveVO)), ...form } as GaokaoArchiveVO
+  loadGroups()
+}
+
 /**
  * 后端返回「档案不存在」(1010) 时只提示一次并直接打开档案弹窗。
  * 原实现每次都 `ElMessage.error`，查询/翻页时会连续弹提示（"一直在弹"）。
@@ -342,19 +424,69 @@ let groupPageSeq = 0
 let majorPageAbort: AbortController | null = null
 let majorPageSeq = 0
 
-// 加载专业组。reset=true 表示新一轮查询（搜索/切档/换档案），清空后从第一页重载；
-// reset=false 表示触底加载下一批，结果追加到现有列表。
-async function loadGroups(reset = true) {
+function buildAdmissionParams(page: number, size: number): AdmissionQueryFilters & GuestArchiveParams {
+  const f = filterState
+  const params: AdmissionQueryFilters & GuestArchiveParams = {
+    batch: archive.value?.batch || '',
+    sort: f.sort,
+    page,
+    size,
+    ...guestArchiveParams.value,
+  }
+  const keyword = f.searchKeyword.trim()
+  if (keyword) {
+    if (f.searchTarget === 'major') params.majorName = keyword
+    else params.universityName = keyword
+  }
+  if (f.locations.length) {
+    params.locations = f.locations.map((loc) => ({
+      provinceName: loc.provinceName,
+      ...(loc.cities && loc.cities.length ? { cities: [...loc.cities] } : {}),
+    }))
+  }
+  if (f.catalogMajorIds.length) params.catalogMajorIds = [...f.catalogMajorIds]
+  if (f.planTypes.length) params.planTypes = [...f.planTypes]
+  if (f.tags.length) params.tags = [...f.tags]
+  if (f.famousUnion.length) params.famousUnion = [...f.famousUnion]
+  if (f.category.length) params.category = [...f.category]
+  if (f.nature.length) params.nature = [...f.nature]
+  if (f.educationLevel.length) params.educationLevel = [...f.educationLevel]
+  if (f.department.length) params.department = [...f.department]
+  if (f.evaluationGrades.length) params.evaluationGrades = [...f.evaluationGrades]
+  if (f.requiredSubjects.length) params.requiredSubjects = [...f.requiredSubjects]
+  const minTuition = f.minTuition
+  const maxTuition = f.maxTuition
+  const tuitionValid = !(minTuition != null && maxTuition != null && minTuition > maxTuition)
+  if (tuitionValid) {
+    if (minTuition != null) params.minTuition = minTuition
+    if (maxTuition != null) params.maxTuition = maxTuition
+  }
+  const active = safetyLevelOptions.find((o) => o.short === activeSafetyShort.value)
+  if (active) {
+    params.minSafetyLevel = active.min
+    params.maxSafetyLevel = active.max
+  }
+  return params
+}
+
+// 加载专业组。reset=true 表示新一轮查询（搜索/切档/换档案），回到第 1 页；
+// reset=false 时可传 targetPage 翻到指定页。
+async function loadGroups(reset = true, targetPage?: number) {
   if (!archive.value) return
+  if (queryMode.value === 'major' && !favOnly.value) {
+    await loadMajorSearch(reset, targetPage)
+    return
+  }
   if (reset) {
     pagination.page = 1
+    pagination.total = 0
     groups.value = []
     expandedGroupId.value = null
     majors.value = []
+  } else if (typeof targetPage === 'number') {
+    pagination.page = targetPage
   }
-  const firstBatch = pagination.page === 1
-  if (firstBatch) loading.value = true
-  else loadingMore.value = true
+  loading.value = true
 
   // 取消上一笔列表请求，避免旧响应覆盖新结果
   groupPageAbort?.abort()
@@ -363,7 +495,7 @@ async function loadGroups(reset = true) {
   const seq = ++groupPageSeq
 
   try {
-    // 收藏视图：收藏优先级高，忽略 searchForm 筛选与档位，调独立接口一次取全部收藏组
+    // 收藏视图：收藏优先级高，忽略筛选面板与档位，调独立接口一次取全部收藏组
     if (favOnly.value) {
       const res = await getFavoriteGroups({ ...guestArchiveParams.value })
       if (seq !== groupPageSeq) return
@@ -371,6 +503,7 @@ async function loadGroups(reset = true) {
       groups.value = data?.groups || []
       // 后台已下架/删除的组：记录仍在收藏表但查不到，提示用户一键清理
       invalidFavIds.value = (data?.invalidIds || []).map(String)
+      pagination.page = 1
       pagination.total = groups.value.length
       // 收藏视图的组天然都是已收藏，回填星标
       const next = new Set(favIds.value)
@@ -379,39 +512,27 @@ async function loadGroups(reset = true) {
       return
     }
 
-    const active = safetyLevelOptions.find(o => o.short === activeSafetyShort.value)
     const res = await getGroupPage(
-      {
-        batch: archive.value.batch,
-        universityName: searchForm.universityName || undefined,
-        cityName: searchForm.cityName || undefined,
-        groupName: searchForm.groupName || undefined,
-        enrollmentCode: searchForm.enrollmentCode || undefined,
-        catalogMajorIds: resolvedCatalogMajorIds.value ?? undefined,
-        minSafetyLevel: active?.min,
-        maxSafetyLevel: active?.max,
-        page: pagination.page,
-        size: pagination.size,
-        ...guestArchiveParams.value,
-      },
+      buildAdmissionParams(pagination.page, pagination.size),
       controller.signal
     )
     // 期间已有更新的查询发出，本批结果作废
     if (seq !== groupPageSeq) return
     const data = res.data.data
-    const newRecords = data.records || []
-    // 追加而非替换：实现"一直往下滑"的连续浏览体验
-    groups.value.push(...newRecords)
-    // 后端只在第一页统计总数（total = -1 表示本批未统计），后续页沿用首页拿到的 total
+    const records = data.records || []
+    groups.value = records
+    // 后端只在第一页统计总数（total = -1 表示本页未统计），后续页沿用首页拿到的 total
     if (typeof data.total === 'number' && data.total >= 0) {
       pagination.total = data.total
     }
-    // 本批没有新数据说明已经到底，避免 total 过期导致触底无限重试
-    if (newRecords.length === 0) {
-      pagination.total = groups.value.length
+    if (records.length === 0) {
+      if (pagination.page === 1) pagination.total = 0
+      else pagination.total = Math.max(pagination.total, (pagination.page - 1) * pagination.size)
     }
-    // 回填本批星标状态（登录用户才查，分批 100 个）
-    refreshFavStatus(newRecords)
+    expandedGroupId.value = null
+    majors.value = []
+    // 回填本页星标状态（登录用户才查，分批 100 个）
+    refreshFavStatus(records)
   } catch (e: any) {
     // 被新一轮查询主动取消，静默丢弃
     if (controller.signal.aborted || seq !== groupPageSeq) return
@@ -425,34 +546,101 @@ async function loadGroups(reset = true) {
   } finally {
     if (seq === groupPageSeq) {
       loading.value = false
-      loadingMore.value = false
     }
   }
 }
 
-// 触底加载下一批：由 IntersectionObserver 哨兵触发，加状态锁防止重复/并发加载
-async function loadMoreGroups() {
-  if (favOnly.value || loading.value || loadingMore.value || !hasMore.value) return
-  pagination.page += 1
-  await loadGroups(false)
+// 专业优先检索：复用同一套筛选与排序条件
+async function loadMajorSearch(reset = true, targetPage?: number) {
+  if (!archive.value) return
+  if (reset) {
+    majorPagination.page = 1
+    majorPagination.total = 0
+    majorResults.value = []
+  } else if (typeof targetPage === 'number') {
+    majorPagination.page = targetPage
+  }
+  majorSearchLoading.value = true
+
+  groupPageAbort?.abort()
+  const controller = new AbortController()
+  groupPageAbort = controller
+  const seq = ++groupPageSeq
+  try {
+    const res = await getMajorSearchPage(
+      buildAdmissionParams(majorPagination.page, majorPagination.size),
+      controller.signal
+    )
+    if (seq !== groupPageSeq) return
+    const data = res.data.data
+    const records = data.records || []
+    majorResults.value = records
+    if (typeof data.total === 'number' && data.total >= 0) {
+      majorPagination.total = data.total
+    }
+    if (records.length === 0) {
+      if (majorPagination.page === 1) majorPagination.total = 0
+      else majorPagination.total = Math.max(majorPagination.total, (majorPagination.page - 1) * majorPagination.size)
+    }
+  } catch (e: any) {
+    if (controller.signal.aborted || seq !== groupPageSeq) return
+    const msg = e?.message || '加载专业结果失败'
+    if (msg.includes('档案')) {
+      promptArchiveOnce(msg)
+    } else {
+      ElMessage.error(msg)
+    }
+  } finally {
+    if (seq === groupPageSeq) {
+      majorSearchLoading.value = false
+    }
+  }
+}
+
+// 专业组分页跳转
+function goGroupPage(page: number) {
+  if (page === pagination.page || loading.value) return
+  loadGroups(false, page)
+}
+
+// 专业优先分页跳转
+function goMajorPage(page: number) {
+  if (page === majorPagination.page || majorSearchLoading.value) return
+  loadMajorSearch(false, page)
 }
 
 // 搜索 / 切档位：重置列表并从第一批重新加载（120ms 去抖，避免连点重复请求）
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 function handleSearch() {
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(async () => {
+  searchTimer = setTimeout(() => {
     searchTimer = null
-    // 先解析专业名；非标准名直接阻止查询，避免发出一次必然为空的请求
-    if (!(await resolveMajorName())) {
-      groups.value = []
-      majors.value = []
-      pagination.total = 0
-      expandedGroupId.value = null
-      return
-    }
     loadGroups(true)
   }, 120)
+}
+
+/** 拉取组内全部专业明细（明细数量较少，不分页展示；后端单页上限 100，超量时补拉剩余页） */
+async function fetchAllGroupMajors(groupId: string, signal: AbortSignal): Promise<AdmissionMajorVO[]> {
+  const size = 100
+  const first = await getMajorPage(
+    { groupId, page: 1, size, ...guestArchiveParams.value },
+    signal
+  )
+  const firstData = first.data.data
+  const records = [...(firstData?.records || [])]
+  const total = typeof firstData?.total === 'number' ? firstData.total : records.length
+  const pages = Math.min(Math.ceil(total / size), 50)
+  for (let page = 2; page <= pages; page += 1) {
+    if (signal.aborted) break
+    const res = await getMajorPage(
+      { groupId, page, size, ...guestArchiveParams.value },
+      signal
+    )
+    const pageRecords = res.data.data?.records || []
+    if (!pageRecords.length) break
+    records.push(...pageRecords)
+  }
+  return records
 }
 
 // 展开/收起专业组
@@ -464,24 +652,17 @@ async function toggleExpand(groupId: string) {
   }
   expandedGroupId.value = groupId
   majorLoading.value = true
+  majors.value = []
 
   majorPageAbort?.abort()
   const controller = new AbortController()
   majorPageAbort = controller
   const seq = ++majorPageSeq
   try {
-    const res = await getMajorPage(
-      {
-        groupId,
-        page: 1,
-        size: 100,
-        ...guestArchiveParams.value,
-      },
-      controller.signal
-    )
+    const records = await fetchAllGroupMajors(groupId, controller.signal)
     // 快速切换组时，旧组的明细不能覆盖新组
     if (seq !== majorPageSeq || expandedGroupId.value !== groupId) return
-    majors.value = res.data.data.records
+    majors.value = records
   } catch (e: any) {
     if (controller.signal.aborted || seq !== majorPageSeq) return
     ElMessage.error(e?.message || '加载专业明细失败')
@@ -502,8 +683,10 @@ async function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMaj
   if (!isSelected && major.levelShort === '缺') {
     try {
       await ElMessageBox.confirm(
-        '该专业历史数据不足，无法评估录取概率，是否仍要加入志愿表？',
-        '数据不足',
+        major.firstYear
+          ? '该专业为首年招生，暂无历史录取数据，无法评估录取概率，是否仍要加入志愿表？'
+          : '该专业历史数据不足，无法评估录取概率，是否仍要加入志愿表？',
+        major.firstYear ? '首年招生' : '数据不足',
         { type: 'warning', confirmButtonText: '仍要加入', cancelButtonText: '取消' }
       )
     } catch {
@@ -644,30 +827,16 @@ function scrollToTop() {
 onMounted(() => {
   loadArchive()
   fetchLevelDict()
+  fetchPlanTypeOptions()
   // 进入专业组查询页即清理指向已删除/禁用专业组的孤儿暂存项，使"志愿表"角标计数准确
   selectionStore.pruneInvalidSelections()
-
-  // 触底自动加载：观察列表末尾哨兵，进入视口即拉下一批。
-  // rootMargin 提前 200px 触发，滚动更顺滑；哨兵由 v-if 控制显隐，用 watch 重新绑定。
-  loadMoreObserver = new IntersectionObserver((entries) => {
-    if (entries.some(e => e.isIntersecting)) loadMoreGroups()
-  }, { rootMargin: '200px' })
 
   // 回到顶部按钮显隐：passive 监听滚动，进入页面先同步一次位置
   window.addEventListener('scroll', handleScroll, { passive: true })
   handleScroll()
 })
 
-// 哨兵元素挂载/卸载时重新绑定观察，确保只有"还有更多"时才触发
-watch(loadMoreTarget, (el, oldEl) => {
-  if (!loadMoreObserver) return
-  if (oldEl) loadMoreObserver.unobserve(oldEl)
-  if (el) loadMoreObserver.observe(el)
-})
-
 onUnmounted(() => {
-  loadMoreObserver?.disconnect()
-  loadMoreObserver = null
   window.removeEventListener('scroll', handleScroll)
   // 页面离开时取消在途请求，避免迟到响应写进已卸载的组件状态
   groupPageAbort?.abort()
@@ -694,6 +863,20 @@ onUnmounted(() => {
           <p class="text-sm text-gray-500 mt-1">根据你的高考档案，智能筛选可报考的专业组</p>
         </div>
         <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="btn-brand flex items-center gap-1.5 !px-4 !py-2 text-sm"
+            @click="diagnosisVisible = true"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 12 2 2 4-4" />
+            </svg>
+            防掉档诊断
+            <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold bg-white/25">
+              {{ diagnosisFilledCount }}/{{ diagnosisTotalCount }}
+            </span>
+          </button>
           <button
             class="btn-secondary px-4 py-2 text-sm flex items-center gap-1.5"
             @click="archiveBarRef?.openDialog()"
@@ -727,92 +910,85 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 搜索栏：收藏视图下隐藏筛选条件（条件值保留在 searchForm，退出即恢复） -->
-      <div class="hf-filter-panel rounded-2xl p-6 mb-6">
-        <div v-if="!favOnly" class="flex items-end gap-4 flex-wrap">
-          <div class="flex-1 min-w-[140px] max-w-[220px]">
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">院校名称</label>
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <el-input v-model="searchForm.universityName" placeholder="搜索院校名称" clearable class="pl-10" />
-            </div>
-          </div>
-          <div class="flex-1 min-w-[140px] max-w-[220px]">
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">城市</label>
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              <el-input v-model="searchForm.cityName" placeholder="搜索城市" clearable class="pl-10" />
-            </div>
-          </div>
-          <div class="flex-1 min-w-[140px] max-w-[220px]">
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">专业组名称</label>
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10" />
-              </svg>
-              <el-input v-model="searchForm.groupName" placeholder="搜索专业组名称" clearable class="pl-10" />
-            </div>
-          </div>
-          <div class="flex-1 min-w-[140px] max-w-[220px]">
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">招生代码</label>
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 20l4-16M17 20l-4-16M3 9h14M3 15h14" />
-              </svg>
-              <el-input v-model="searchForm.enrollmentCode" placeholder="搜索招生代码" clearable class="pl-10" />
-            </div>
-          </div>
-          <div class="flex-1 min-w-[140px] max-w-[220px]">
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">专业名称</label>
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-              </svg>
-              <el-input v-model="searchForm.majorName" placeholder="标准专业名，如人工智能" clearable class="pl-10" />
-            </div>
-          </div>
-          <!-- 选科匹配由后端固定按档案选科过滤，不再提供关闭开关 -->
-          <!-- 查询按钮：shrink-0 禁止被压缩 -->
-          <button
-            class="shrink-0 rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
-            @click="handleSearch"
-          >
-            查询
-          </button>
+      <!-- 防掉档诊断引导横幅：完成度 + 一键补充档案 -->
+      <div class="diagnosis-banner mb-6 flex items-center gap-4 flex-wrap">
+        <span class="diagnosis-banner-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-[#9a3412]">防掉档诊断 · 补充个人档案</p>
+          <p class="text-xs text-[#b45309] mt-0.5 leading-relaxed">
+            政策加分、专项资格、体检与体能等信息填得越全，越能避开退档风险；鼠标移到字段名上可看填写说明
+          </p>
         </div>
-        <div class="mt-4 pt-4 border-t border-surface-border flex items-center gap-4 text-sm">
-          <span class="inline-flex items-center text-gray-500">
-            <svg class="w-4 h-4 mr-1.5 text-sem-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-            </svg>
-            批次：<span class="font-semibold text-gray-700">{{ archive?.batch || '-' }}</span>
-          </span>
-          <span class="text-gray-300">|</span>
-          <span class="inline-flex items-center text-gray-500">
-            <svg class="w-4 h-4 mr-1.5 text-sem-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-            </svg>
+        <div class="diagnosis-banner-progress shrink-0">
+          <div class="flex items-center justify-between text-xs font-semibold text-[#9a3412] mb-1">
+            <span>已完善</span>
+            <span>{{ diagnosisFilledCount }} / {{ diagnosisTotalCount }} 项（{{ diagnosisPercent }}%）</span>
+          </div>
+          <div class="diagnosis-banner-track"><div class="diagnosis-banner-bar" :style="{ width: `${diagnosisPercent}%` }" /></div>
+        </div>
+        <button
+          type="button"
+          class="shrink-0 rounded-xl bg-brand-orange px-5 py-2 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(249,115,22,0.2)] transition-all hover:bg-brand-orange-dark hover:shadow-[0_6px_16px_rgba(249,115,22,0.26)]"
+          @click="diagnosisVisible = true"
+        >
+          {{ diagnosisFilledCount ? '继续填写' : '去填写' }}
+        </button>
+      </div>
+
+      <!-- 查询筛选面板：收藏视图下隐藏筛选条件（条件值保留，退出即恢复） -->
+      <AdmissionFilterPanel
+        v-if="!favOnly"
+        :model="filterState"
+        :mode="queryMode"
+        :plan-type-options="planTypeOptions"
+        :archive-params="filterArchiveParams"
+        @update:mode="onModeChange"
+        @change="handleSearch"
+      />
+
+      <!-- 档案/批次元信息 + 查看收藏 -->
+      <div class="mb-6 rounded-xl border border-surface-border bg-white/80 px-4 py-3 flex items-center gap-4 text-sm flex-wrap">
+        <span class="inline-flex items-center text-gray-500">
+          <svg class="w-4 h-4 mr-1.5 text-sem-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          </svg>
+          批次：<span class="font-semibold text-gray-700">{{ archive?.batch || '-' }}</span>
+        </span>
+        <span v-if="archive?.policyBonus" class="text-gray-300">|</span>
+        <span v-if="archive?.policyBonus" class="inline-flex items-center text-gray-500">
+          投档总分：<span class="font-semibold text-brand-orange">{{ totalScore }} 分</span>
+          <span class="text-xs text-gray-400 ml-1">（文化分 {{ archive?.score }} + 加分 {{ archive?.policyBonus }}）</span>
+        </span>
+        <span class="text-gray-300">|</span>
+        <span class="inline-flex items-center text-gray-500">
+          <svg class="w-4 h-4 mr-1.5 text-sem-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          </svg>
+          <template v-if="queryMode === 'major' && !favOnly">
+            共 <span class="font-semibold text-gray-700 mx-1">{{ majorTotal }}</span> 条专业结果
+          </template>
+          <template v-else>
             共 <span class="font-semibold text-gray-700 mx-1">{{ pagination.total }}</span> 个专业组
-          </span>
-          <!-- 查看收藏 / 退出收藏：始终可见，收藏视图下筛选条件隐藏但保留，退出即恢复 -->
-          <button
-            class="ml-auto shrink-0 rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-1.5 transition-all border"
-            :class="favOnly
-              ? 'bg-amber-50 text-amber-600 border-amber-300 hover:bg-amber-100'
-              : 'bg-white text-gray-600 border-surface-border hover:border-amber-300 hover:text-amber-600'"
-            @click="toggleFavOnly"
-          >
-            <svg class="w-4 h-4" :fill="favOnly ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
-            </svg>
-            {{ favOnly ? '退出收藏' : '查看收藏' }}
-          </button>
-        </div>
+          </template>
+        </span>
+        <!-- 查看收藏 / 退出收藏：始终可见，收藏视图下筛选条件隐藏但保留，退出即恢复 -->
+        <button
+          class="ml-auto shrink-0 rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-1.5 transition-all border"
+          :class="favOnly
+            ? 'bg-amber-50 text-amber-600 border-amber-300 hover:bg-amber-100'
+            : 'bg-white text-gray-600 border-surface-border hover:border-amber-300 hover:text-amber-600'"
+          @click="toggleFavOnly"
+        >
+          <svg class="w-4 h-4" :fill="favOnly ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+          </svg>
+          {{ favOnly ? '退出收藏' : '查看收藏' }}
+        </button>
       </div>
 
       <!-- 已下架收藏提示：后台删除/下架的组，收藏记录仍在，用户可一键清理 -->
@@ -867,6 +1043,85 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <!-- 专业优先查询结果：简版展示 + 页码分页 -->
+      <template v-if="queryMode === 'major' && !favOnly">
+        <div v-if="majorSearchLoading" class="rounded-2xl border border-surface-border bg-white p-8 shadow-hf flex items-center justify-center gap-2 text-sm text-gray-500">
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 0ms" />
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 150ms" />
+          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 300ms" />
+          <span class="ml-1">正在查询专业结果...</span>
+        </div>
+        <div v-else-if="majorResults.length === 0" class="text-center py-20">
+          <div class="w-20 h-20 mx-auto mb-6 rounded-2xl bg-sem-blue-bg flex items-center justify-center">
+            <svg class="w-10 h-10 text-sem-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h3 class="text-lg font-semibold text-gray-700 mb-2">暂无专业结果</h3>
+          <p class="text-sm text-gray-500">请调整筛选条件或检查档案信息</p>
+        </div>
+        <div v-else class="space-y-3">
+          <div
+            v-for="item in majorResults"
+            :key="`${item.groupId}-${item.id}`"
+            class="rounded-xl border border-surface-border bg-white p-4 shadow-hf flex items-stretch gap-4"
+          >
+            <!-- 安全系数简版标识 -->
+            <div class="w-20 shrink-0 flex flex-col items-center justify-center border-r border-surface-border pr-3">
+              <span
+                class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                :style="{ backgroundColor: safetyColorMap[item.levelShort] || '#94a3b8' }"
+              >{{ item.levelShort }}</span>
+              <span class="mt-1.5 text-[11px] text-gray-500 tabular-nums">{{ majorSafetyPercent(item.safetyLevel) }}</span>
+            </div>
+
+            <!-- 专业/院校/专业组基础信息 -->
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-base font-bold text-gray-800">{{ item.majorName }}</span>
+                <span v-if="item.majorCode" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-100 text-gray-500">{{ item.majorCode }}</span>
+                <span v-if="item.firstYear" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-50 text-orange-600">首年招生</span>
+                <span v-if="item.historicalReference" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-50 text-amber-700">历史参考</span>
+              </div>
+              <div class="mt-1.5 flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-gray-500">
+                <span class="font-medium text-gray-700">{{ item.universityName }}</span>
+                <span v-if="item.groupName">专业组：{{ item.groupName }}</span>
+                <span v-if="item.groupCode">组代码：{{ item.groupCode }}</span>
+                <span v-if="item.enrollmentCode">省招代码：{{ item.enrollmentCode }}</span>
+                <span v-if="item.planType && item.planType !== '普通'">招生类型：{{ item.planType }}</span>
+                <span v-if="item.batch">批次：{{ item.batch }}</span>
+              </div>
+              <div class="mt-2 flex items-center gap-x-4 gap-y-1 flex-wrap text-xs text-gray-500">
+                <span>选科：{{ formatSubjects(item.requirementType, item.subjects) }}</span>
+                <span>学制：{{ item.duration || '-' }}</span>
+                <span>学费：{{ formatTuition(item.tuition) }}</span>
+                <span>计划招生：{{ item.enrollmentCount ?? '-' }}</span>
+                <span>录取人数：{{ item.admissionCount ?? '-' }}</span>
+                <span v-if="item.recommendationRate != null">推免率：{{ item.recommendationRate }}%</span>
+                <span v-if="item.educationLevel">{{ item.educationLevel }}</span>
+              </div>
+              <p v-if="item.description" class="mt-1.5 text-xs text-gray-400 leading-relaxed break-words">{{ item.description }}</p>
+              <p v-if="(item.constraints || []).length" class="mt-1 text-xs text-red-500 leading-relaxed break-words">
+                限制：{{ item.constraints.join('，') }}
+              </p>
+            </div>
+          </div>
+
+          <!-- 专业优先分页 -->
+          <div v-if="majorTotal > majorPagination.size" class="mt-6 flex justify-center">
+            <el-pagination
+              background
+              layout="total, prev, pager, next"
+              :current-page="majorPagination.page"
+              :page-size="majorPagination.size"
+              :total="majorTotal"
+              @current-change="goMajorPage"
+            />
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
       <!-- 专业组列表 -->
       <div v-if="loading" class="space-y-4">
         <div v-for="i in 3" :key="i" class="rounded-2xl border border-surface-border bg-white p-5 shadow-hf animate-pulse">
@@ -948,21 +1203,18 @@ onUnmounted(() => {
         </TransitionGroup>
       </div>
 
-      <!-- 触底自动加载：哨兵进入视口即加载下一批，无需翻页 -->
-      <div v-if="groups.length > 0" class="mt-8 flex flex-col items-center justify-center gap-2 py-2">
-        <div v-if="loadingMore" class="flex items-center gap-2 text-sm text-gray-500">
-          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 0ms" />
-          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 150ms" />
-          <div class="w-2 h-2 rounded-full bg-sem-blue animate-bounce" style="animation-delay: 300ms" />
-          <span class="ml-1">正在加载更多专业组...</span>
-        </div>
-        <div v-else-if="hasMore" ref="loadMoreTarget" class="h-6" />
-        <div v-else class="flex items-center gap-3 text-xs text-gray-400 py-2">
-          <span class="w-16 h-px bg-gray-200" />
-          <span>已加载全部 {{ groups.length }} 个专业组</span>
-          <span class="w-16 h-px bg-gray-200" />
-        </div>
+      <!-- 专业组分页（收藏视图一次返回全部，不展示分页） -->
+      <div v-if="!favOnly && pagination.total > pagination.size" class="mt-8 flex justify-center">
+        <el-pagination
+          background
+          layout="total, prev, pager, next"
+          :current-page="pagination.page"
+          :page-size="pagination.size"
+          :total="pagination.total"
+          @current-change="goGroupPage"
+        />
       </div>
+      </template>
     </main>
 
     <!-- 右侧悬浮操作（不随滚动） -->
@@ -1062,7 +1314,7 @@ onUnmounted(() => {
             选择志愿专业，创建志愿表导出 xlsx 与生成 AI 智能分析报告
           </p>
           <p class="mt-2 text-xs leading-relaxed text-gray-400">
-            取消「仅选科匹配」后，查询可能会查到与之不相符的专业
+            查询默认按当前档案的选科自动匹配，可在筛选面板中进一步限定必须学科
           </p>
         </div>
       </Transition>
@@ -1071,6 +1323,13 @@ onUnmounted(() => {
     <BriefInfoDrawer
       v-model:visible="drawerVisible"
       :data="drawerData"
+    />
+
+    <!-- 防掉档诊断补充档案弹窗：字段逐项 hover 说明，保存后重查专业组 -->
+    <DiagnosisDialog
+      v-model:visible="diagnosisVisible"
+      :archive="archive"
+      @saved="onDiagnosisSaved"
     />
 
     <!-- 招生大类多候选：让用户选一个真实专业再打开简要信息抽屉 -->
@@ -1100,19 +1359,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* 筛选/图例控制面板：冷蓝灰柔光渐变，作为"控制区"与下方纯白列表卡分层。
-   品牌橙只留给志愿表 / 回到顶部等核心 CTA，避免整页白色卡片糊成一片。 */
-.hf-filter-panel {
-  border: 1px solid rgba(59, 130, 246, 0.12);
-  background: linear-gradient(135deg, #f8fbff 0%, #f4f8fe 55%, #f8fafc 100%);
-  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-}
-
-/* 「仅选科匹配」开关：跟随品牌橙，与查询 / 志愿表 CTA 同色系 */
-.hf-orange-switch {
-  --el-switch-on-color: #f97316;
-}
-
 /* 安全系数档位卡片：白底发丝边 + 彩色小球；选中态橙描边 + 浅橙底 */
 .safety-card {
   display: block;
@@ -1196,5 +1442,56 @@ onUnmounted(() => {
 .tips-leave-to {
   opacity: 0;
   transform: translateX(-20px);
+}
+
+/* ===== 防掉档诊断引导横幅 ===== */
+.diagnosis-banner {
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border: 1px solid #fed7aa;
+  box-shadow: 0 2px 10px rgba(249, 115, 22, 0.06);
+}
+
+.diagnosis-banner-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--brand-orange), #fb923c);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(249, 115, 22, 0.25);
+}
+
+.diagnosis-banner-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.diagnosis-banner-progress {
+  width: 170px;
+}
+
+.diagnosis-banner-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #ffedd5;
+  overflow: hidden;
+}
+
+.diagnosis-banner-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-orange), #fb923c);
+  transition: width 0.25s ease;
+}
+
+@media (max-width: 767px) {
+  .diagnosis-banner-progress {
+    width: 100%;
+  }
 }
 </style>

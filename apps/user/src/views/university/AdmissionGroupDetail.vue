@@ -144,6 +144,10 @@ onMounted(fetchDetail)
           <h1 class="mb-3 text-3xl font-bold text-white md:text-4xl">{{ detail.year }}年 · {{ detail.groupName }}</h1>
           <div class="mb-3 flex flex-wrap gap-2">
             <span v-if="detail.batch" class="ad-hero-badge">{{ detail.batch }}</span>
+            <span
+              v-if="detail.planType?.trim() && detail.planType.trim() !== '普通'"
+              class="ad-hero-badge"
+            >招生类型：{{ detail.planType.trim() }}</span>
             <span v-if="detail.requirementType" class="ad-hero-badge">{{ detail.requirementType }}</span>
             <span v-if="detail.groupCode" class="ad-hero-badge">{{ detail.groupCode }}组</span>
           </div>
@@ -151,18 +155,19 @@ onMounted(fetchDetail)
             {{ detail.universityName }}<template v-if="detail.province"> · {{ detail.province }}</template><template v-if="detail.cityName"> · {{ detail.cityName }}</template><template v-if="detail.enrollmentCode"> · 招生代码 {{ detail.enrollmentCode }}</template>
           </p>
           <div class="ad-hero-divider"></div>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-4 pt-4 md:grid-cols-4">
+          <div v-if="detail.minScore == null" class="pt-4 text-base text-white/85">暂无录取数据</div>
+          <div v-else class="grid grid-cols-2 gap-x-4 gap-y-4 pt-4 md:grid-cols-4">
             <div>
               <div class="text-sm text-white/75">最低分</div>
-              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.minScore }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.minRank }}</span></div>
+              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.minScore }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.minRank ?? '—' }}</span></div>
             </div>
             <div>
               <div class="text-sm text-white/75">最高分</div>
-              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.maxScore }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.maxRank }}</span></div>
+              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.maxScore ?? '—' }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.maxRank ?? '—' }}</span></div>
             </div>
             <div>
               <div class="text-sm text-white/75">平均分</div>
-              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.avgScore }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.avgRank }}</span></div>
+              <div class="mt-0.5 text-3xl font-bold text-white">{{ detail.avgScore ?? '—' }}<span class="ml-2 text-sm font-normal text-white/75">位次 {{ detail.avgRank ?? '—' }}</span></div>
             </div>
             <div>
               <div class="text-sm text-white/75">录取</div>
@@ -203,24 +208,29 @@ onMounted(fetchDetail)
               <el-table-column label="最低分" width="110">
                 <template #default="{ row }">
                   <div class="leading-tight">
-                    <div class="text-lg font-bold text-orange-600">{{ row.minScore }}</div>
-                    <div class="text-xs text-gray-400">位次 {{ row.minRank }}</div>
+                    <template v-if="row.minScore == null">
+                      <div class="text-sm text-gray-400">暂无录取数据</div>
+                    </template>
+                    <template v-else>
+                      <div class="text-lg font-bold text-orange-600">{{ row.minScore }}</div>
+                      <div class="text-xs text-gray-400">位次 {{ row.minRank ?? '—' }}</div>
+                    </template>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column label="最高分" width="110">
                 <template #default="{ row }">
                   <div class="leading-tight">
-                    <div class="text-lg font-bold text-amber-600">{{ row.maxScore }}</div>
-                    <div class="text-xs text-gray-400">位次 {{ row.maxRank }}</div>
+                    <div class="text-lg font-bold text-amber-600">{{ row.maxScore ?? '—' }}</div>
+                    <div class="text-xs text-gray-400">位次 {{ row.maxRank ?? '—' }}</div>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column label="平均分" width="110">
                 <template #default="{ row }">
                   <div class="leading-tight">
-                    <div class="text-lg font-bold text-amber-600">{{ row.avgScore }}</div>
-                    <div class="text-xs text-gray-400">位次 {{ row.avgRank }}</div>
+                    <div class="text-lg font-bold text-amber-600">{{ row.avgScore ?? '—' }}</div>
+                    <div class="text-xs text-gray-400">位次 {{ row.avgRank ?? '—' }}</div>
                   </div>
                 </template>
               </el-table-column>
@@ -253,57 +263,62 @@ onMounted(fetchDetail)
             <span class="ad-title-bar"></span>
             <h3 class="text-xl font-bold text-gray-800">录取分数概览</h3>
           </div>
-          <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
-              <div class="mb-1 text-sm text-gray-400">最低分</div>
-              <div class="text-3xl font-bold text-orange-600">{{ detail.minScore }}</div>
-              <div class="mt-1 text-sm text-gray-400">位次 {{ detail.minRank }}</div>
-            </div>
-            <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
-              <div class="mb-1 text-sm text-gray-400">最高分</div>
-              <div class="text-3xl font-bold text-orange-600">{{ detail.maxScore }}</div>
-              <div class="mt-1 text-sm text-gray-400">位次 {{ detail.maxRank }}</div>
-            </div>
-            <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
-              <div class="mb-1 text-sm text-gray-400">平均分</div>
-              <div class="text-3xl font-bold text-orange-600">{{ detail.avgScore }}</div>
-              <div class="mt-1 text-sm text-gray-400">位次 {{ detail.avgRank }}</div>
-            </div>
-            <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
-              <div class="mb-1 text-sm text-gray-400">录取人数</div>
-              <div class="text-3xl font-bold text-orange-600">{{ detail.admissionCount }}</div>
-              <div class="mt-1 text-sm text-gray-400">{{ detail.majorCount }} 个专业</div>
-            </div>
+          <div v-if="detail.minScore == null" class="rounded-xl bg-orange-50/70 p-6 text-center text-base text-gray-400">
+            暂无录取数据
           </div>
+          <template v-else>
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
+                <div class="mb-1 text-sm text-gray-400">最低分</div>
+                <div class="text-3xl font-bold text-orange-600">{{ detail.minScore }}</div>
+                <div class="mt-1 text-sm text-gray-400">位次 {{ detail.minRank ?? '—' }}</div>
+              </div>
+              <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
+                <div class="mb-1 text-sm text-gray-400">最高分</div>
+                <div class="text-3xl font-bold text-orange-600">{{ detail.maxScore ?? '—' }}</div>
+                <div class="mt-1 text-sm text-gray-400">位次 {{ detail.maxRank ?? '—' }}</div>
+              </div>
+              <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
+                <div class="mb-1 text-sm text-gray-400">平均分</div>
+                <div class="text-3xl font-bold text-orange-600">{{ detail.avgScore ?? '—' }}</div>
+                <div class="mt-1 text-sm text-gray-400">位次 {{ detail.avgRank ?? '—' }}</div>
+              </div>
+              <div class="ad-stat rounded-xl bg-orange-50/70 p-4 text-center">
+                <div class="mb-1 text-sm text-gray-400">录取人数</div>
+                <div class="text-3xl font-bold text-orange-600">{{ detail.admissionCount }}</div>
+                <div class="mt-1 text-sm text-gray-400">{{ detail.majorCount }} 个专业</div>
+              </div>
+            </div>
 
-          <!-- 分数区间条（纯 CSS） -->
-          <div class="ad-range mt-4 rounded-xl bg-orange-50/40 p-4">
+            <!-- 分数区间条（纯 CSS） -->
+            <div class="ad-range mt-4 rounded-xl bg-orange-50/40 p-4">
             <div class="mb-3 text-sm font-medium text-gray-600">分数区间</div>
             <div class="ad-range-track mb-2">
               <div
                 class="ad-range-fill"
-                :style="{ width: ((detail.avgScore - detail.minScore) / ((detail.maxScore - detail.minScore) || 1) * 100) + '%' }"
+                :style="{ width: (((detail.avgScore ?? detail.minScore) - detail.minScore) / (((detail.maxScore ?? detail.minScore) - detail.minScore) || 1) * 100) + '%' }"
               ></div>
               <span class="ad-range-dot min"></span>
               <span
                 class="ad-range-dot avg"
-                :style="{ left: ((detail.avgScore - detail.minScore) / ((detail.maxScore - detail.minScore) || 1) * 100) + '%' }"
+                :style="{ left: (((detail.avgScore ?? detail.minScore) - detail.minScore) / (((detail.maxScore ?? detail.minScore) - detail.minScore) || 1) * 100) + '%' }"
               ></span>
               <span class="ad-range-dot max"></span>
             </div>
             <div class="mb-3 flex justify-between text-sm text-gray-600">
               <span>{{ detail.minScore }} 最低</span>
-              <span>{{ detail.avgScore }} 平均</span>
-              <span>{{ detail.maxScore }} 最高</span>
+              <span>{{ detail.avgScore ?? '—' }} 平均</span>
+              <span>{{ detail.maxScore ?? '—' }} 最高</span>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-sm">
               <span class="text-gray-400">位次区间</span>
-              <span class="ad-rank-pill">{{ detail.minRank }}</span>
-              <span class="ad-rank-pill">{{ detail.avgRank }}</span>
-              <span class="ad-rank-pill">{{ detail.maxRank }}</span>
+              <span class="ad-rank-pill">{{ detail.minRank ?? '—' }}</span>
+              <span class="ad-rank-pill">{{ detail.avgRank ?? '—' }}</span>
+              <span class="ad-rank-pill">{{ detail.maxRank ?? '—' }}</span>
               <span class="ml-auto text-gray-400">位次越低越优</span>
             </div>
-          </div>
+            </div>
+          </template>
         </section>
 
         <!-- ④ 专业组信息 -->

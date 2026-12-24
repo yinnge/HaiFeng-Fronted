@@ -53,6 +53,8 @@ export interface WishPlanGroupVO {
   nature: string
   groupCode: string
   groupName: string
+  /** 招生类型（“普通”前端不展示） */
+  planType?: string | null
   enrollmentCode: string
   year: number
   province: string
@@ -90,13 +92,13 @@ export interface WishPlanMajorVO {
   isExported?: boolean
   historyScores: {
     year: number
-    minScore: number
-    minRank: number
-    avgScore: number
-    avgRank: number
-    maxScore: number
-    maxRank: number
-    admissionCount: number
+    minScore: number | null
+    minRank: number | null
+    avgScore: number | null
+    avgRank: number | null
+    maxScore: number | null
+    maxRank: number | null
+    admissionCount: number | null
   }[]
 }
 
@@ -117,6 +119,7 @@ export interface ExportGroupContextVO {
   groupSortOrder: number
   groupCode: string
   groupName: string
+  planType?: string | null
   exportableMajors: WishExportMajorVO[]
 }
 
@@ -133,6 +136,15 @@ export interface WishPlanExportFileVO {
   fileName: string
 }
 
+/** 添加专业请求体（对齐后端 WishPlanAddMajorsDTO） */
+export interface WishPlanAddMajorsDTO {
+  planId?: number | string | null
+  planName?: string | null
+  groupId: number | string
+  majorCodes?: string[]
+  majorIds?: (number | string)[]
+}
+
 // ========== 接口方法 ==========
 
 export const getDefaultLimits = () =>
@@ -141,7 +153,7 @@ export const getDefaultLimits = () =>
 export const getLevelDict = () =>
   request.get<R<SafetyLevelDictVO[]>>(`${PREFIX}/level-dict`)
 
-export const addMajors = (data: { planId: string | null; groupId: string; majorCodes: string[]; planName?: string | null }) =>
+export const addMajors = (data: WishPlanAddMajorsDTO) =>
   request.post<R<WishPlanListVO>>(`${PREFIX}/add-majors`, data)
 
 export const getMyPlans = () =>

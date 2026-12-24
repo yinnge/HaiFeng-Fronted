@@ -159,16 +159,16 @@ function formatTime(dateStr: string) {
 <template>
   <div class="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 to-white">
     <main class="flex-1 container mx-auto px-6 py-8 max-w-4xl">
-      <!-- 今日生成配额提示 + 前往 AI 分析 -->
+      <!-- PDF 导出配额提示 + 前往 AI 分析 -->
       <div class="flex items-center justify-between gap-4 mb-6 flex-wrap">
         <div class="flex items-center gap-2 text-sm">
           <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-50 text-orange-600 font-medium">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            今日生成剩余次数：{{ quota.remaining }} 次
+            剩余 PDF 导出次数：{{ quota.remaining }} 次
           </span>
-          <span class="text-gray-400 text-xs">（每日上限 {{ quota.limit }} 次）</span>
+          <span class="text-gray-400 text-xs">（累计获赠 {{ quota.totalGranted }} 次 · 已用 {{ quota.used }} 次）</span>
         </div>
         <button
           class="btn-brand px-4 py-2 text-sm shrink-0"
@@ -254,7 +254,7 @@ function formatTime(dateStr: string) {
                 <button
                   class="px-3 py-1.5 text-xs font-medium text-orange-600 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   :disabled="quota.remaining <= 0"
-                  :title="quota.remaining <= 0 ? '今日次数已用完' : ''"
+                  :title="quota.remaining <= 0 ? 'PDF导出次数已用完，请开通/续费会员或联系管理员' : ''"
                   @click="handleRegenerate(record)"
                 >
                   重新生成
@@ -272,7 +272,7 @@ function formatTime(dateStr: string) {
                 <button
                   class="px-3 py-1.5 text-xs font-medium text-orange-600 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   :disabled="quota.remaining <= 0"
-                  :title="quota.remaining <= 0 ? '今日次数已用完' : ''"
+                  :title="quota.remaining <= 0 ? 'PDF导出次数已用完，请开通/续费会员或联系管理员' : ''"
                   @click="handleRegenerate(record)"
                 >
                   重新生成

@@ -22,6 +22,7 @@ export interface SystemSettingsVO {
   siteUrl: string
   siteIcp: string
   siteDescription: string
+  /** 每次开通/续费 VIP 或授予老师身份时赠送的 PDF 导出次数 */
   apiNumber: number
   /** 默认志愿表「博」档数量 */
   reachHighCount: number
@@ -51,6 +52,7 @@ export interface SystemSettingsUpdateDTO {
   siteUrl?: string
   siteIcp?: string
   siteDescription?: string
+  /** 每次开通/续费 VIP 或授予老师身份时赠送的 PDF 导出次数 */
   apiNumber?: number
   reachHighCount?: number
   reachCount?: number
