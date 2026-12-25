@@ -376,7 +376,8 @@ onUnmounted(() => {
 
 <template>
   <div class="min-h-screen flex flex-col bg-gradient-to-b from-brand-gray-50 to-white">
-    <main class="flex-1 container mx-auto px-6 py-8 w-full max-w-[1200px]">
+    <!-- 内容区锁 1200px（含 px-6 两侧留白共 1248px），与 GroupRow 卡片 1200px 对齐 -->
+    <main class="flex-1 mx-auto px-6 py-8 w-full max-w-[1248px]">
       <!-- 当前学生信息条 -->
       <div class="rounded-2xl border border-brand-orange/30 bg-white p-5 mb-5 shadow-card">
         <div class="flex flex-wrap items-center justify-between gap-4">

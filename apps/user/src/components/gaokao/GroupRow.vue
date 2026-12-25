@@ -81,7 +81,8 @@ const requirementText = computed(() => {
 })
 
 const cardClass = computed(() => {
-  const base = 'group relative rounded-2xl border transition-all duration-300 ease-out'
+  // 卡片本体锁宽 1200px（24 寸宽屏下不被父容器拉伸），居中；内容区靠 flex-1 min-w-0 收缩
+  const base = 'group relative w-full max-w-[1200px] mx-auto rounded-2xl border transition-all duration-300 ease-out'
   if (props.isMasked) return `${base} opacity-60`
   return `${base} border-surface-border bg-white shadow-hf hover:shadow-hf-hover hover:border-sem-blue/25`
 })
@@ -119,10 +120,10 @@ const universityMetaTags = computed(() => {
 <template>
   <div :class="cardClass">
     <div class="flex items-stretch">
-      <div class="w-28 shrink-0 flex flex-col items-center justify-center p-4 border-r border-surface-border">
+      <div class="w-20 shrink-0 flex flex-col items-center justify-center p-3 border-r border-surface-border">
         <div class="relative">
           <span
-            class="inline-flex h-12 w-12 items-center justify-center rounded-2xl text-base font-bold text-white shadow-lg transition-transform duration-200 group-hover:scale-105"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold text-white shadow-lg transition-transform duration-200 group-hover:scale-105"
             :class="`bg-gradient-to-br ${safetyGradient}`"
           >
             {{ group.levelShort }}
@@ -135,8 +136,8 @@ const universityMetaTags = computed(() => {
         >{{ safetyPercent === null ? '—' : safetyPercent + '%' }}</span>
       </div>
 
-      <div class="flex-1 min-w-0 p-5">
-        <div class="flex items-center gap-3 flex-wrap">
+      <div class="flex-1 min-w-0 px-4 py-4">
+        <div class="flex items-center gap-x-2 gap-y-1.5 flex-wrap">
           <!-- 院校 logo：null/加载失败 → 校名首字 -->
           <div
             v-if="logoUrl && !logoError"
@@ -178,7 +179,7 @@ const universityMetaTags = computed(() => {
           <span v-if="group.firstYear" class="pill pill-orange text-xs tip" data-tip="首年招生">首年招生</span>
         </div>
 
-        <div class="mt-2.5 flex items-center gap-3 text-sm text-gray-500">
+        <div class="mt-2 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-sm text-gray-500">
           <span class="inline-flex items-center">
             <svg class="w-4 h-4 mr-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
@@ -204,7 +205,7 @@ const universityMetaTags = computed(() => {
           >{{ tag }}</span>
         </div>
 
-        <p class="mt-3 text-sm text-gray-500 leading-relaxed break-words">{{ group.description }}</p>
+        <p class="mt-2 text-sm text-gray-500 leading-relaxed break-words">{{ group.description }}</p>
       </div>
 
       <div class="w-[32rem] shrink-0 border-l border-surface-border p-4 bg-slate-50/60">

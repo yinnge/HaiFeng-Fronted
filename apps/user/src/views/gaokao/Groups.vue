@@ -898,7 +898,8 @@ onUnmounted(() => {
          直接切省份不会刷新列表，改走弹窗保存后由 onArchiveSaved 重查，列表随之更新 -->
     <ArchiveBar ref="archiveBarRef" collapsible province-dialog @saved="onArchiveSaved" />
 
-    <main class="flex-1 container mx-auto px-6 py-8 w-full max-w-[1200px]">
+    <!-- 内容区锁 1200px（含 px-6 两侧留白共 1248px），与 GroupRow 卡片 1200px 对齐 -->
+    <main class="flex-1 mx-auto px-6 py-8 w-full max-w-[1248px]">
       <!-- 顶部操作栏 -->
       <div class="flex justify-between items-center mb-6">
         <div>
