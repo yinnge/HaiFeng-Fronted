@@ -78,8 +78,11 @@ function buildParams(page: number, size: number): AdmissionQueryFilters & GuestA
     size,
     ...archiveParams.value,
   }
-  const universityName = f.universityName.trim()
-  if (universityName) params.universityName = universityName
+  const keyword = f.searchKeyword.trim()
+  if (keyword) {
+    if (f.searchTarget === 'major') params.majorName = keyword
+    else params.universityName = keyword
+  }
   if (f.locations.length) {
     params.locations = f.locations.map((loc) => ({
       provinceName: loc.provinceName,
