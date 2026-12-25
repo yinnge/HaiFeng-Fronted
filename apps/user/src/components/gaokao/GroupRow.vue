@@ -91,6 +91,29 @@ const displayPlanType = computed(() => {
   const value = props.group.planType?.trim()
   return value && value !== '普通' ? value : ''
 })
+
+/** 院校属性简单展示：null / 空串 / 空数组 / false 一律不展示 */
+const universityMetaTags = computed(() => {
+  const g = props.group
+  const tags: string[] = []
+  const pushText = (v: string | null | undefined) => {
+    const t = v?.trim()
+    if (t) tags.push(t)
+  }
+  pushText(g.category)
+  pushText(g.nature)
+  pushText(g.educationLevel)
+  if (g.recommendationRate != null) tags.push(`推免率 ${g.recommendationRate}%`)
+  if (g.hasDoctorate === true) tags.push('博士点')
+  if (g.hasMaster === true) tags.push('硕士点')
+  const pushArray = (arr: string[] | null | undefined) => {
+    const vals = (arr || []).map((s) => s?.trim()).filter(Boolean)
+    if (vals.length) tags.push(vals.join('、'))
+  }
+  pushArray(g.tags)
+  pushArray(g.famousUnion)
+  return tags
+})
 </script>
 
 <template>
@@ -171,6 +194,14 @@ const displayPlanType = computed(() => {
             </svg>
             选科：{{ requirementText }}
           </span>
+        </div>
+
+        <div v-if="universityMetaTags.length" class="mt-2 flex flex-wrap gap-1.5">
+          <span
+            v-for="tag in universityMetaTags"
+            :key="tag"
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-xs bg-slate-100 text-gray-600"
+          >{{ tag }}</span>
         </div>
 
         <p class="mt-3 text-sm text-gray-500 leading-relaxed break-words">{{ group.description }}</p>

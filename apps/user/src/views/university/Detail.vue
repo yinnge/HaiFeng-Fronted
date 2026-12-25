@@ -10,6 +10,7 @@ import { MemberType } from '@haifeng/shared'
 import { useUserStore } from '@/store'
 import { confirmLogin } from '@/utils/loginGuide'
 import { useAutoHideHeader } from '@/composables/useAutoHideHeader'
+import { useAdmissionDetailBack } from '@/composables/useAdmissionDetailBack'
 import LaboratoryTab from '@/components/university/LaboratoryTab.vue'
 import DepartmentTab from '@/components/university/DepartmentTab.vue'
 import SubjectEvaluationTab from '@/components/university/SubjectEvaluationTab.vue'
@@ -365,9 +366,7 @@ function goMajor() {
   router.push('/major')
 }
 
-function goBack() {
-  router.push('/university')
-}
+const { backLabel, goBack } = useAdmissionDetailBack('返回院校库', '/university')
 
 let detailRequestId = 0
 
@@ -582,7 +581,7 @@ const rankingMeta: Record<string, { name: string; abbr: string; short: string }>
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 12H5M11 18l-6-6 6-6" />
               </svg>
-              返回院校库
+              {{ backLabel }}
             </button>
 
             <div class="identity-row">
@@ -1030,7 +1029,7 @@ const rankingMeta: Record<string, { name: string; abbr: string; short: string }>
             <p>请检查网络后重试，或稍后再来查看。</p>
             <div class="detail-error__actions">
               <button class="detail-error__primary" @click="fetchDetail">重新加载</button>
-              <button class="detail-error__ghost" @click="goBack">返回院校库</button>
+              <button class="detail-error__ghost" @click="goBack">{{ backLabel }}</button>
             </div>
           </section>
         </template>
