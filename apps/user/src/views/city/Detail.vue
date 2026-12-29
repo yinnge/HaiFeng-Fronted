@@ -13,6 +13,7 @@ import { ArrowLeft } from 'lucide-vue-next'
 import { getCityDetail } from '@/api/city'
 import type { CityDetailVO } from '@/types/city'
 import { useAutoHideHeader } from '@/composables/useAutoHideHeader'
+import { useAdmissionDetailBack } from '@/composables/useAdmissionDetailBack'
 
 import CityDetailHero from './detail/components/CityDetailHero.vue'
 import CityStatBar from './detail/components/CityStatBar.vue'
@@ -69,9 +70,13 @@ async function loadAll() {
   }
 }
 
-/** Q13：7 处入口来源不同，有历史时返回上一页，无历史兜底城市列表 */
+const { backLabel, backTarget } = useAdmissionDetailBack('返回上一级', '/city')
+
+/** Q13：7 处入口来源不同，有历史时返回上一页，无历史兜底城市列表；带 from 标记时返回来路 */
 function goBack() {
-  if (window.history.state?.back) {
+  if (route.query.from) {
+    void router.push(backTarget.value)
+  } else if (window.history.state?.back) {
     router.back()
   } else {
     void router.push('/city')
@@ -96,7 +101,7 @@ onMounted(loadAll)
       <nav class="ct-breadcrumb" aria-label="面包屑">
         <button type="button" class="ct-back" @click="goBack">
           <ArrowLeft :size="15" :stroke-width="1.75" />
-          返回上一级
+          {{ backLabel }}
         </button>
         <span class="ct-crumb-aux">城市库 / 城市详情</span>
       </nav>
@@ -137,7 +142,7 @@ onMounted(loadAll)
 
       <div v-else class="ct-empty">
         <el-empty :description="error || '城市不存在或暂时无法加载'" />
-        <RouterLink to="/city" class="ct-empty__btn">返回城市列表</RouterLink>
+        <RouterLink :to="backTarget" class="ct-empty__btn">{{ backLabel }}</RouterLink>
       </div>
     </div>
   </div>

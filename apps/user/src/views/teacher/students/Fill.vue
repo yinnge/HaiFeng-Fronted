@@ -20,6 +20,7 @@ import {
   refillStudent,
   type TeacherStudentVO,
 } from '@/api/teacher'
+import { getCityBriefByName, getUniversityBriefByName, getMajorBriefByName } from '@/api/gaokao/brief'
 import GroupRow from '@/components/gaokao/GroupRow.vue'
 import MajorRow from '@/components/gaokao/MajorRow.vue'
 import AdmissionFilterPanel from '@/components/gaokao/AdmissionFilterPanel.vue'
@@ -209,6 +210,56 @@ function handleSearch() {
   }, 120)
 }
 
+// ===== 点击院校/城市/专业名直接跳转详情（带 from=teacher-fill 供详情页返回代填页） =====
+type BriefDetailType = 'university' | 'city' | 'major'
+async function navigateToBriefDetail(type: BriefDetailType, name: string) {
+  try {
+    const res = type === 'city'
+      ? await getCityBriefByName(name)
+      : type === 'major'
+        ? await getMajorBriefByName(name)
+        : await getUniversityBriefByName(name)
+    const id = res.data.data?.id
+    if (!id) {
+      ElMessage.warning(`未找到「${name}」的详情`)
+      return
+    }
+    const path = type === 'city' ? `/city/${id}` : type === 'major' ? `/major/${id}` : `/university/${id}`
+    void router.push({ path, query: { from: 'teacher-fill', studentId: studentId.value } })
+  } catch (e: any) {
+    ElMessage.error(e?.message || `获取「${name}」详情失败`)
+  }
+}
+
+const majorPickVisible = ref(false)
+const majorPickSource = ref('')
+const majorPickCandidates = ref<string[]>([])
+const majorPickSelected = ref('')
+
+function confirmMajorPick() {
+  majorPickVisible.value = false
+  if (majorPickSelected.value) void navigateToBriefDetail('major', majorPickSelected.value)
+}
+
+function goUniversityDetail(name: string) {
+  void navigateToBriefDetail('university', name)
+}
+function goCityDetail(name: string) {
+  void navigateToBriefDetail('city', name)
+}
+/** 大类含多个二级专业时先弹窗选择，选完直跳详情 */
+function goMajorDetail(name: string, extraMajorNames: string[] = []) {
+  const candidates = extraMajorNames
+  if (candidates.length > 1) {
+    majorPickSource.value = name
+    majorPickCandidates.value = candidates
+    majorPickSelected.value = candidates[0]
+    majorPickVisible.value = true
+    return
+  }
+  void navigateToBriefDetail('major', candidates.length === 1 ? candidates[0] : name)
+}
+
 /** 勾选专业：直接落库到该学生的志愿表快照（后端为唯一事实源） */
 async function toggleMajorSelection(group: AdmissionGroupVO, major: AdmissionMajorVO) {
   if (major.levelShort === '禁') {
@@ -325,7 +376,8 @@ onUnmounted(() => {
 
 <template>
   <div class="min-h-screen flex flex-col bg-gradient-to-b from-brand-gray-50 to-white">
-    <main class="flex-1 container mx-auto px-6 py-8 max-w-7xl">
+    <!-- 内容区锁 1200px（含 px-6 两侧留白共 1248px），与 GroupRow 卡片 1200px 对齐 -->
+    <main class="flex-1 mx-auto px-6 py-8 w-full max-w-[1248px]">
       <!-- 当前学生信息条 -->
       <div class="rounded-2xl border border-brand-orange/30 bg-white p-5 mb-5 shadow-card">
         <div class="flex flex-wrap items-center justify-between gap-4">
@@ -403,6 +455,8 @@ onUnmounted(() => {
             :is-masked="group.masked"
             :hide-favorite="true"
             @toggle-expand="toggleExpand(String(group.id))"
+            @click-university="goUniversityDetail"
+            @click-city="goCityDetail"
           />
 
           <Transition name="slide">
@@ -418,6 +472,7 @@ onUnmounted(() => {
                 :is-selected="isMajorSelected(group.id, major.majorCode)"
                 :is-masked="group.masked"
                 @toggle-select="toggleMajorSelection(group, major)"
+                @click-major="goMajorDetail($event, major.extraMajorNames)"
               />
             </div>
           </Transition>
@@ -439,6 +494,30 @@ onUnmounted(() => {
         />
       </div>
     </main>
+
+    <!-- 招生大类多候选：让用户选一个真实专业再跳转详情 -->
+    <el-dialog
+      v-model="majorPickVisible"
+      :title="`「${majorPickSource}」包含以下专业`"
+      width="420px"
+      align-center
+    >
+      <p class="text-xs text-gray-500 mb-3">该招生大类并非标准专业，请选择一个具体专业查看详情</p>
+      <el-radio-group v-model="majorPickSelected" class="flex flex-col gap-2">
+        <el-radio
+          v-for="opt in majorPickCandidates"
+          :key="opt"
+          :value="opt"
+          class="!h-auto !items-start !py-1.5"
+        >
+          {{ opt }}
+        </el-radio>
+      </el-radio-group>
+      <template #footer>
+        <el-button @click="majorPickVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmMajorPick">查看详情</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

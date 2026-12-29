@@ -21,6 +21,7 @@ import { useUserStore } from '@/store'
 import { confirmLogin } from '@/utils/loginGuide'
 import { useRechargeDialog } from '@/composables/useRechargeDialog'
 import { useAutoHideHeader } from '@/composables/useAutoHideHeader'
+import { useAdmissionDetailBack } from '@/composables/useAdmissionDetailBack'
 
 import MajorHero from './detail/components/MajorHero.vue'
 import MajorStatBar from './detail/components/MajorStatBar.vue'
@@ -39,6 +40,7 @@ import './detail/detail.css'
 
 const route = useRoute()
 const router = useRouter()
+const { backLabel, backTarget } = useAdmissionDetailBack('返回专业列表', '/major')
 const userStore = useUserStore()
 const recharge = useRechargeDialog()
 const { hidden: headerHidden } = useAutoHideHeader()
@@ -226,9 +228,9 @@ watch(
   <div class="page-major-detail">
     <div class="detail-container">
       <nav class="detail-breadcrumb" aria-label="面包屑">
-        <RouterLink to="/major" class="detail-back">
+        <RouterLink :to="backTarget" class="detail-back">
           <ArrowLeft :size="15" :stroke-width="1.75" />
-          返回专业列表
+          {{ backLabel }}
         </RouterLink>
         <!-- Q6：辅助文字用 #64748B，不用 #94A3B8 -->
         <span class="detail-crumb-aux">专业库 / 专业详情</span>
@@ -296,7 +298,7 @@ watch(
 
       <div v-else class="detail-empty">
         <el-empty :description="error || '专业不存在或暂时无法加载'" />
-        <RouterLink to="/major" class="detail-empty__btn">返回专业列表</RouterLink>
+        <RouterLink :to="backTarget" class="detail-empty__btn">{{ backLabel }}</RouterLink>
       </div>
     </div>
   </div>
