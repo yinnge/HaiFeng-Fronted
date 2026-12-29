@@ -1,6 +1,8 @@
 export interface AdmissionMajorScoreListVO {
   id: string
   groupId: string
+  /** 所属专业组的大学名（联表带出，不持久化） */
+  universityName?: string | null
   majorCode: string
   majorName: string
   educationLevel: string | null
@@ -55,6 +57,7 @@ export interface AdmissionMajorScoreQueryDTO {
   page: number
   size: number
   groupId?: number
+  universityName?: string
   majorCode?: string
   majorName?: string
   educationLevel?: string

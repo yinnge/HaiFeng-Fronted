@@ -581,6 +581,15 @@ router.beforeEach(async (to, _from, next) => {
     }
   }
 
+  // 教师身份期间不展示个人志愿表入口（旧档案/旧志愿表保留在库，撤销教师身份后自动恢复可见）
+  if (to.meta.requiresAuth && (to.path === '/gaokao/plans' || to.path.startsWith('/gaokao/plans/'))) {
+    const userStore = useUserStore()
+    if (userStore.userInfo?.teacher) {
+      next({ name: 'TeacherStudents' })
+      return
+    }
+  }
+
   next()
 })
 

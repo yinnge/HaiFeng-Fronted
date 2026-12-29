@@ -67,6 +67,7 @@ const queryParams = reactive<AdmissionMajorScoreQueryDTO>({
   page: 1,
   size: 10,
   groupId: undefined,
+  universityName: '',
   majorCode: '',
   majorName: '',
   educationLevel: '',
@@ -172,6 +173,7 @@ const fetchData = async () => {
     const params: Record<string, any> = { page: queryParams.page, size: queryParams.size }
     if (queryParams.isDeleted !== undefined && queryParams.isDeleted !== null) params.isDeleted = queryParams.isDeleted
     if (queryParams.groupId) params.groupId = queryParams.groupId
+    if (queryParams.universityName) params.universityName = queryParams.universityName
     if (queryParams.majorCode) params.majorCode = queryParams.majorCode
     if (queryParams.majorName) params.majorName = queryParams.majorName
     if (queryParams.educationLevel) params.educationLevel = queryParams.educationLevel
@@ -197,6 +199,7 @@ const handleSearch = () => {
 
 const handleReset = () => {
   queryParams.groupId = undefined
+  queryParams.universityName = ''
   queryParams.majorCode = ''
   queryParams.majorName = ''
   queryParams.educationLevel = ''
@@ -528,38 +531,43 @@ onMounted(() => {
         <div class="filter-fields">
           <el-form :model="queryParams" inline>
             <el-row :gutter="16" class="w-full">
-              <el-col :span="5">
+              <el-col :span="6">
+                <el-form-item label="大学名称" style="width: 100%; margin-bottom: 16px;">
+                  <el-input v-model="queryParams.universityName" placeholder="模糊搜索大学名" clearable style="width: 100%;" @keyup.enter="handleSearch" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="6">
                 <el-form-item label="所属专业组" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.groupId" placeholder="请选择" clearable filterable style="width: 100%;">
                     <el-option v-for="g in groupOptions" :key="g.id" :label="g.label" :value="g.id" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :span="6">
                 <el-form-item label="专业对应代码" style="width: 100%; margin-bottom: 16px;">
                   <el-input v-model="queryParams.majorCode" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :span="6">
                 <el-form-item label="专业名称" style="width: 100%; margin-bottom: 16px;">
                   <el-input v-model="queryParams.majorName" placeholder="模糊搜索" clearable style="width: 100%;" @keyup.enter="handleSearch" />
                 </el-form-item>
               </el-col>
-              <el-col :span="3">
+              <el-col :span="8">
                 <el-form-item label="层次" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.educationLevel" placeholder="全部" clearable style="width: 100%;">
                     <el-option v-for="e in educationLevelOptions" :key="e" :label="e" :value="e" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="3">
+              <el-col :span="8">
                 <el-form-item label="选科类型" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.requirementType" placeholder="全部" clearable style="width: 100%;">
                     <el-option v-for="t in REQUIREMENT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="3">
+              <el-col :span="8">
                 <el-form-item label="状态" style="width: 100%; margin-bottom: 16px;">
                   <el-select v-model="queryParams.isDeleted" placeholder="全部" clearable style="width: 100%;">
                     <el-option label="启用" :value="false" />
@@ -608,6 +616,7 @@ onMounted(() => {
       <el-table :data="tableData" v-loading="loading" stripe @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="50" />
         <el-table-column prop="groupId" label="专业组ID" min-width="90" />
+        <el-table-column prop="universityName" label="大学名称" min-width="140" show-overflow-tooltip />
         <el-table-column prop="majorCode" label="专业对应代码" min-width="120" />
         <el-table-column prop="majorName" label="专业名称" min-width="160" show-overflow-tooltip />
         <el-table-column prop="educationLevel" label="层次" min-width="80" />
