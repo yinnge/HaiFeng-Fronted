@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // apps/user/src/components/teacher/TeacherStudentFormDialog.vue
-// 教师新建/编辑学生弹窗：姓名 + 高考档案（省份/年份沿用全端固定值，选科确认后锁定）
+// 教师新建/编辑学生弹窗：姓名 + 高考档案（教师代填场景省份/年份/科目/批次均不锁定）
 import { reactive, ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   getReformModel,
   getRank,
   getBatchLines,
+  getGaokaoYears,
   DEFAULT_TOTAL_SCORE,
   type BatchLine,
   type ReformModelData,
@@ -15,8 +16,10 @@ import {
 import {
   createStudent,
   updateStudent,
+  getStudentSelectionMap,
   type TeacherStudentVO,
 } from '@/api/teacher'
+import ProvincePicker from '@/components/gaokao/ProvincePicker.vue'
 import { FIXED_PROVINCE } from '@/composables/useProvinceLock'
 import { FIXED_GAOKAO_YEAR } from '@/composables/useGaokaoYearLock'
 
@@ -57,9 +60,26 @@ const batchLoading = ref(false)
 const saving = ref(false)
 const secondSubjects = ref<string[]>([])
 const firstSubjects = ref<string[]>([])
+const yearOptions = ref<number[]>([])
 
-/** 编辑已确认选科的学生时锁定选科（与后端 TeacherStudentServiceImpl 一致） */
-const subjectLocked = computed(() => !!props.student?.subjectType)
+function buildLocalYears() {
+  const current = new Date().getFullYear()
+  return Array.from({ length: 5 }, (_, i) => current - 4 + i)
+}
+
+async function loadYears() {
+  try {
+    const res = await getGaokaoYears()
+    const years = (Array.isArray(res.data.data) ? res.data.data : [])
+      .filter((y: number) => Number.isFinite(y))
+      .sort((a: number, b: number) => a - b)
+    const base = years.length ? years : buildLocalYears()
+    yearOptions.value = Array.from(new Set([...base, FIXED_GAOKAO_YEAR])).sort((a, b) => a - b)
+  } catch {
+    yearOptions.value = Array.from(new Set([...buildLocalYears(), FIXED_GAOKAO_YEAR])).sort((a, b) => a - b)
+  }
+}
+void loadYears()
 
 const modelType = computed(() => {
   const m = reformModel.value?.reformModel
@@ -122,12 +142,10 @@ function restoreSubjects(data: StudentForm) {
 }
 
 function selectSubject(name: string) {
-  if (subjectLocked.value) return
   form.subjectType = name
 }
 
 function toggleSecondSubject(name: string) {
-  if (subjectLocked.value) return
   const idx = secondSubjects.value.indexOf(name)
   if (idx >= 0) {
     secondSubjects.value = secondSubjects.value.filter((s) => s !== name)
@@ -139,7 +157,6 @@ function toggleSecondSubject(name: string) {
 }
 
 function toggleFirstSubject(name: string) {
-  if (subjectLocked.value) return
   const idx = firstSubjects.value.indexOf(name)
   if (idx >= 0) {
     firstSubjects.value = firstSubjects.value.filter((s) => s !== name)
@@ -171,6 +188,25 @@ async function loadReform(restoreData?: StudentForm | null) {
   } finally {
     if (generation === reformGeneration) modelLoading.value = false
   }
+}
+
+function clearBatchOnRegionChange() {
+  batchList.value = []
+  form.batch = ''
+  form.batchLineScore = 0
+}
+
+function onProvinceChange(val: string) {
+  form.gaokaoProvince = val
+  clearBatchOnRegionChange()
+  void loadReform()
+}
+
+function onYearChange(val: number) {
+  form.gaokaoYear = val
+  form.batchDataYear = val
+  clearBatchOnRegionChange()
+  void loadReform()
 }
 
 let rankTimer: ReturnType<typeof setTimeout> | null = null
@@ -251,15 +287,15 @@ watch(
     const s = props.student
     Object.assign(form, {
       name: s?.name || '',
-      gaokaoYear: FIXED_GAOKAO_YEAR,
-      gaokaoProvince: FIXED_PROVINCE,
+      gaokaoYear: s?.gaokaoYear || FIXED_GAOKAO_YEAR,
+      gaokaoProvince: s?.gaokaoProvince || FIXED_PROVINCE,
       score: s?.score || 0,
       rank: s?.rank || 0,
       subjectType: s?.subjectType || '',
       secondSubjectType: undefined,
       thirdSubjectType: undefined,
       batch: s?.batch || '',
-      batchDataYear: s?.batchDataYear || FIXED_GAOKAO_YEAR,
+      batchDataYear: s?.batchDataYear || s?.gaokaoYear || FIXED_GAOKAO_YEAR,
       batchLineScore: s?.batchLineScore || 0,
       policyBonus: s?.policyBonus || 0,
     })
@@ -306,6 +342,26 @@ function validate(): boolean {
   return true
 }
 
+const ARCHIVE_KEY_FIELDS = [
+  'gaokaoProvince',
+  'gaokaoYear',
+  'subjectType',
+  'secondSubjectType',
+  'thirdSubjectType',
+  'batch',
+] as const
+
+/** 关键档案字段是否变更（影响已保存的志愿表快照口径） */
+function archiveKeyChanged(): boolean {
+  const s = props.student
+  if (!s) return false
+  return ARCHIVE_KEY_FIELDS.some((key) => {
+    const current = (form as unknown as Record<string, unknown>)[key]
+    const origin = (s as unknown as Record<string, unknown>)[key]
+    return current !== origin && !(current == null && origin == null)
+  })
+}
+
 async function handleSave() {
   if (!validate()) return
   saving.value = true
@@ -313,8 +369,22 @@ async function handleSave() {
     buildSubjectTypes()
     const payload: StudentForm = { ...form, name: form.name.trim() }
     if (props.student) {
+      const keyChanged = archiveKeyChanged()
       await updateStudent(String(props.student.id), payload)
-      ElMessage.success('学生档案已更新')
+      let hasPlan = false
+      if (keyChanged) {
+        try {
+          const res = await getStudentSelectionMap(String(props.student.id))
+          hasPlan = (res.data.data?.length || 0) > 0
+        } catch {
+          hasPlan = false
+        }
+      }
+      if (hasPlan) {
+        ElMessage.warning('档案已变更，已保存的志愿表快照不会同步更新，建议重新填报')
+      } else {
+        ElMessage.success('学生档案已更新')
+      }
     } else {
       await createStudent(payload)
       ElMessage.success('学生创建成功')
@@ -347,15 +417,22 @@ async function handleSave() {
         <el-input v-model="form.name" maxlength="50" placeholder="请输入学生姓名" clearable />
       </div>
 
-      <!-- 省份 / 年份（全端固定） -->
+      <!-- 省份 / 年份（教师代填：按学生实际自由选择，不锁定） -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="ts-field">
           <label class="ts-label">高考省份 <span class="ts-required">*</span></label>
-          <el-input :model-value="form.gaokaoProvince" disabled />
+          <ProvincePicker
+            :model-value="form.gaokaoProvince"
+            variant="form"
+            placeholder="请选择省份"
+            @update:model-value="onProvinceChange"
+          />
         </div>
         <div class="ts-field">
           <label class="ts-label">高考年份 <span class="ts-required">*</span></label>
-          <el-input :model-value="`${form.gaokaoYear}年`" disabled />
+          <el-select v-model="form.gaokaoYear" placeholder="请选择年份" class="!w-full" @change="onYearChange">
+            <el-option v-for="y in yearOptions" :key="y" :label="`${y}年`" :value="y" />
+          </el-select>
         </div>
       </div>
 
@@ -363,7 +440,6 @@ async function handleSave() {
       <div class="ts-field">
         <label class="ts-label">
           高考科目 <span class="ts-required">*</span>
-          <span v-if="subjectLocked" class="ts-hint-inline">已确认，不可更改</span>
         </label>
         <div v-if="modelLoading" class="ts-placeholder">正在加载科目配置…</div>
         <div v-else-if="!modelType" class="ts-placeholder">该省份暂未配置高考改革模式</div>
@@ -375,7 +451,6 @@ async function handleSave() {
               type="button"
               class="ts-subject-btn"
               :class="{ 'is-selected': form.subjectType === s }"
-              :disabled="subjectLocked"
               @click="selectSubject(s)"
             >{{ s }}</button>
           </div>
@@ -390,7 +465,6 @@ async function handleSave() {
                   type="button"
                   class="ts-subject-btn"
                   :class="{ 'is-selected': form.subjectType === sub }"
-                  :disabled="subjectLocked"
                   @click="selectSubject(sub)"
                 >{{ sub }}</button>
               </div>
@@ -404,7 +478,6 @@ async function handleSave() {
                   type="button"
                   class="ts-subject-btn"
                   :class="{ 'is-selected': secondSubjects.includes(sub) }"
-                  :disabled="subjectLocked"
                   @click="toggleSecondSubject(sub)"
                 >{{ sub }}</button>
               </div>
@@ -420,8 +493,7 @@ async function handleSave() {
                 type="button"
                 class="ts-subject-btn"
                 :class="{ 'is-selected': firstSubjects.includes(sub) }"
-                :disabled="subjectLocked"
-                @click="toggleFirstSubject(sub)"
+                  @click="toggleFirstSubject(sub)"
               >{{ sub }}</button>
             </div>
           </div>
@@ -440,22 +512,37 @@ async function handleSave() {
         </div>
       </div>
 
-      <!-- 填报批次 -->
-      <div class="ts-field">
-        <label class="ts-label">
-          填报批次 <span class="ts-required">*</span>
-          <span v-if="form.batch && form.batchLineScore" class="ts-hint-inline">
-            {{ form.batch }}省控线 {{ form.batchLineScore }} 分（{{ form.batchDataYear }}年）
-          </span>
-        </label>
-        <el-select
-          v-model="form.batch"
-          placeholder="选择批次"
-          :disabled="batchList.length === 0"
-          class="!w-full"
-        >
-          <el-option v-for="b in batchList" :key="b.batch" :label="b.batch" :value="b.batch" />
-        </el-select>
+      <!-- 填报批次：无省控线数据时允许手填批次与省控线 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="ts-field">
+          <label class="ts-label">
+            填报批次 <span class="ts-required">*</span>
+            <span v-if="form.batch && form.batchLineScore" class="ts-hint-inline">
+              省控线 {{ form.batchLineScore }} 分（{{ form.batchDataYear }}年）
+            </span>
+          </label>
+          <el-select
+            v-model="form.batch"
+            placeholder="选择或输入批次"
+            filterable
+            allow-create
+            default-first-option
+            class="!w-full"
+          >
+            <el-option v-for="b in batchList" :key="b.batch" :label="b.batch" :value="b.batch" />
+          </el-select>
+        </div>
+        <div class="ts-field">
+          <label class="ts-label">批次省控线（选填）</label>
+          <el-input-number
+            v-model="form.batchLineScore"
+            :min="0"
+            :max="maxScore"
+            :controls="false"
+            class="!w-full"
+            placeholder="无省控线数据可手填"
+          />
+        </div>
       </div>
     </div>
 
